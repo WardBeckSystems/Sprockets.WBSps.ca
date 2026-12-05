@@ -111,6 +111,9 @@
 .lb-mod .film-gap-tc.lit { fill: #fbbf24; filter: drop-shadow(0 0 2px #fbbf24); }
 .lb-mod .film-splice-tape { fill: rgba(226, 232, 240, 0.22); stroke: rgba(226, 232, 240, 0.5); stroke-width: 0.6; }
 .lb-mod .film-splice-cut { stroke: #f8fafc; stroke-width: 1.6; }
+/* the cue marks before a cut: a clear hole, scorched round */
+.lb-mod .film-burn-scorch { fill: #1a0c04; stroke: #3b1d08; stroke-width: 1; filter: blur(0.6px); }
+.lb-mod .film-burn-hole { fill: #fff6dc; filter: drop-shadow(0 0 3px rgba(255, 220, 150, 0.9)); }
 .lb-mod .film-splice-in .film-splice-cut { stroke: #ff3b2f; filter: drop-shadow(0 0 2px #ff3b2f); }
 .lb-mod .film-face.rolling .film-head-record { fill: #ff3b2f; }
 .lb-mod .film-face.ir-idle { filter: saturate(0.7) brightness(0.85); }
@@ -122,3 +125,10 @@
 .lb-mod .lb-menu-router, .lb-mod .lb-menu-list:has(> button:only-child) { flex: none; }
 .lb-mod .lb-menu-router button b { color: #fb923c; margin-right: 3px; }
 .lb-mod .lb-menu button:disabled { opacity: 0.4; cursor: default; }
+/* the cue marks by the countdown (user, 2026-12-04: "cigarette burns in the count down"): the top right corner,
+   the motor cue from 8 s, the changeover cue from 1 s, both gone at the cut */
+.lb-mod .lb-burns { position: absolute; top: 0; right: 4px; display: flex; gap: 5px; }
+.lb-mod .lb-burns i { width: 13px; height: 13px; border-radius: 50%; visibility: hidden;
+  background: radial-gradient(circle, #fff6dc 0 38%, #1a0c04 48% 72%, rgba(59, 29, 8, 0.6) 82%, transparent 100%);
+  box-shadow: 0 0 6px rgba(255, 220, 150, 0.7); }
+.lb-mod .lb-burns i.on { visibility: visible; }

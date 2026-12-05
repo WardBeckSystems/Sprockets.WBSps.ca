@@ -199,6 +199,12 @@ export function filmFace(s: Sprockets, online: boolean): string {
   </div>`;
 }
 
+/** A cigarette burn (user, 2026-12-04: "i want to see cigarette burns in the count down"): the changeover cue punched
+ *  in the frame's top right corner, a ring scorched round a clear hole, `x` px right of the RECORD head. */
+export function burnSvg(x: number, y: number): string {
+  return `<g class="film-burn" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="6.5" class="film-burn-scorch"/><circle r="4" class="film-burn-hole"/></g>`;
+}
+
 /** A splice where the stock was chopped (RECORD hit, or let go), this many px right of the RECORD head. */
 export function spliceSvg(x: number, start: boolean): string {
   const y0 = TOP - 16, y1 = TOP + FULL_H + 16;
