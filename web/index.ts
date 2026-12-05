@@ -296,7 +296,7 @@ export class SprocketsView {
       const t = s.tracks[+trk[1] - 1]!;
       if (key === 'arm' || key === 'scratch') sprockets.set({ track: { n: t.n, [key]: !t[key] } });
     } else if (mod === 'TRANSPORT') {
-      if (key === 'capture') sprockets.set({ capture: !s.capture });
+      if (key === 'capture') { if (s.capture) sprockets.set({ capture: false }); else askFolder(s.folder, (folder) => sprockets.set({ folder, capture: true })); }
       else if (key === 'fps') sprockets.set({ fps: FPS[+b.dataset.irVal!] });
       // IN / OUT: mark the timecode now; marked already: clear it
       else if (key === 'in' || key === 'out') sprockets.set({ [key]: s[key] ? '' : tcLabel(sprockets.sodNow(), s.fps) });
@@ -538,4 +538,36 @@ export class SprocketsView {
     }
     return null;
   }
+}
+
+/**
+ * Where the recordings go, asked before the first capture (user, 2026-12-04: "where are the recordings going? … i was
+ * never asked where to record"): a prompt on the page with the folder the TAP would use, changed or kept. Kept, it is
+ * not asked again for that folder in this browser (ASKED_KEY); a folder per day goes in it.
+ */
+const ASKED_KEY = 'xtm.sprockets.folder';
+function askFolder(now: string, go: (folder: string) => void): void {
+  try { if (now && localStorage.getItem(ASKED_KEY) === now) return go(now); } catch {}
+  const back = document.createElement('div');
+  back.className = 'lb-ask-back';
+  back.innerHTML = `<form class="lb-ask" role="dialog" aria-label="Where to record">
+      <b>RECORD TO</b>
+      <p>SPROCKETS writes a Broadcast WAVE every 10 minutes, in a folder per day inside this folder, on the machine running the TAP.</p>
+      <input type="text" name="folder" spellcheck="false" aria-label="Folder" value="${esc(now)}">
+      <div><button type="button" class="wbs-key" data-ask="no">CANCEL</button><button type="submit" class="wbs-key active">RECORD HERE</button></div>
+    </form>`;
+  const close = () => back.remove();
+  const inp = back.querySelector<HTMLInputElement>('input')!;
+  back.querySelector('form')!.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = inp.value.trim() || now;
+    try { localStorage.setItem(ASKED_KEY, f); } catch {}
+    close();
+    go(f);
+  });
+  back.addEventListener('click', (e) => { if (e.target === back || (e.target as HTMLElement).closest('[data-ask="no"]')) close(); });
+  back.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); e.stopPropagation(); });
+  document.body.appendChild(back);
+  inp.focus();
+  inp.select();
 }

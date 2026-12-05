@@ -132,3 +132,12 @@
   background: radial-gradient(circle, #fff6dc 0 38%, #1a0c04 48% 72%, rgba(59, 29, 8, 0.6) 82%, transparent 100%);
   box-shadow: 0 0 6px rgba(255, 220, 150, 0.7); }
 .lb-mod .lb-burns i.on { visibility: visible; }
+/* RECORD TO: asked before the first capture */
+.lb-ask-back { position: fixed; inset: 0; z-index: 10001; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5); }
+.lb-ask { display: flex; flex-direction: column; gap: 10px; width: min(520px, 92vw); padding: 16px; border-radius: 4px; color: #e5e7eb;
+  background: linear-gradient(180deg, #2c3136, #1d2024); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+.lb-ask b { font: 800 0.7rem ui-monospace, monospace; letter-spacing: 0.1em; color: #ff3b2f; }
+.lb-ask p { margin: 0; font: 600 0.75rem/1.4 'Helvetica Neue', Helvetica, Arial, sans-serif; opacity: 0.8; }
+.lb-ask input { padding: 6px 8px; font: 700 0.8rem ui-monospace, monospace; color: #ff3b2f; background: #0a0606; border: 1px solid #000; border-radius: 2px; }
+.lb-ask div { display: flex; justify-content: flex-end; gap: 8px; }
+.lb-ask .wbs-key { width: auto; padding: 0 14px; height: 28px; }
