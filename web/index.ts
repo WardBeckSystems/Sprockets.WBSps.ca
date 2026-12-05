@@ -219,7 +219,7 @@ export class SprocketsView {
     }, 2);
     // the machine (user, 2026-12-04: "this is the tab"): the film, its heads, the tracks; four modules wide
     const f = s.film;
-    const film = this.slot('FILM', 'SPROCKETS', `${f?.format ?? '35'} mm · ${s.tracks.length}-track tap head`, filmFace(s, on), {
+    const film = this.slot('FILM', 'SPROCKETS', 'Recorder · Player', filmFace(s, on), {
       in: `INPUT: ${f?.input ? `${f.input_label || f.input}, channel n to track n` : 'each M411 its own'} (click to choose one flow for all)`,
       inBand: this.band('lb-band-in', 'film-in', s.tracks.length, () => true, (c) => `TRK ${c + 1} at the RECORD head`),
       out: `OUTPUT: the PLAY head, ${f?.out_flow ?? 'wbs-sprockets-play'} (${s.tracks.length} channels)`,
