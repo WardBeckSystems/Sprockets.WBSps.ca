@@ -241,7 +241,7 @@ export class SprocketsView {
       inBand: this.band('lb-band-in', 'film-in', s.tracks.length, () => true, (c) => `TRK ${c + 1} at the RECORD head`),
       out: `OUTPUT: the PLAY head, ${f?.out_flow ?? 'wbs-sprockets-play'} (${s.tracks.length} channels)`,
       outBand: this.band('lb-band-out', 'film-out', s.tracks.length, () => true, (c) => `TRK ${c + 1} at the PLAY head`),
-    }, 4);
+    }, 5); // five wide (user, 2026-12-04: "one more module wide")
     // two tabs (user, 2026-12-04: "this should be 8 wide second page … Mag Writer"): the machine and its transport,
     // then the eight M411s together on MAG WRITER (rack-ratio.ts: data-rack-break starts a bay on a tab of its own)
     this.el.dataset.rackPageNames = 'SPROCKETS|MAG WRITER';
