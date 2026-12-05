@@ -35,8 +35,8 @@ const dotMatrix = (text: string, cols = text.length): string => {
   const t = text.slice(0, cols).padEnd(cols);
   return `<svg viewBox="-0.8 -0.8 ${(cols * 6.2 - 1.2 + 1.6).toFixed(1)} 7.6" preserveAspectRatio="xMidYMid meet">${renderDotMatrix(t, 0, 0, 1, DM_ON, DM_OFF)}</svg>`;
 };
-/** A flow's name for an eight-character screen. */
-const screenName = (s: string) => s.replace(/^(Ward-Beck|ABS-1|WBS)\s+/i, '').replace(/[^A-Za-z0-9 \-/.:+]/g, '').toUpperCase().slice(0, 10);
+/** A file's name for an eight-character screen: its clock, HH-MM-SS (the date is its folder). */
+const fileClock = (p: string) => (/(\d\d-\d\d-\d\d)(?: \(\d+\))?\.wav$/i.exec(p)?.[1] ?? base(p).replace(/\.wav$/i, '')).toUpperCase().slice(0, 8);
 
 /** A key, its legend and its lamp, across the panel (the COMS's rows). */
 const keyRow = (key: string, label: string, y: number, colour: 'red' | 'white' | 'black', lamp: string, led: 'red' | 'amber' | 'green' = 'green'): PanelItem[] => [
@@ -189,13 +189,16 @@ export class SprocketsView {
     if (this.dragging) return; // the knob in the hand, the field being typed in keep their elements
     const s = sprockets.s;
     const on = sprockets.online;
+    const openFile = s.files.find((f) => f.open);
     const tracks = s.tracks.map((t) => {
-      const name = !on ? 'no TAP' : t.flow ? `${t.ch ? `${t.ch} ` : ''}${t.label || t.flow}` : '-';
+      // the screen: the file the track goes into (user, 2026-12-04: "this should be the file name and 8 wide"); the Tap
+      // names them by the clock, YYYY-MM-DD HH-MM-SS.wav, so the time fills the eight
+      const name = !on ? 'NO TAP' : t.arm && openFile ? fileClock(openFile.path) : t.arm ? 'ARMED' : '--------';
       const inTitle = `INPUT: ${on ? (t.flow ? `${t.label || t.flow}, ${t.ch ? `channel ${t.ch}` : 'the mono sum'}` : 'none') : 'start the Ward-Beck Audio Tap'} (click to choose)`;
       const nIn = t.inputs?.length ?? 0;
       return this.slot(`TRK${t.n}`, 'M411', `Transcription · TRK ${t.n}`,
         panelHtml({ id: `TRK${t.n}` }, M411_PANEL, { arm: t.arm, gain_db: t.gain_db, scratch: t.scratch })
-          .replace(/<\/div>$/, TRIMS.map(([k, label], j) => trimHtml(t, k, label, 58 - j * 13)).join('') + `<div class="lb-screen" style="left:6%;width:88%;top:${((128 - 126.5) / 124 * 100).toFixed(2)}%;height:${(7 / 124 * 100).toFixed(2)}%" title="${esc(inTitle)}">${dotMatrix(screenName(name), 10)}</div>`
+          .replace(/<\/div>$/, TRIMS.map(([k, label], j) => trimHtml(t, k, label, 58 - j * 13)).join('') + `<div class="lb-screen" style="left:6%;width:88%;top:${((128 - 126.5) / 124 * 100).toFixed(2)}%;height:${(7 / 124 * 100).toFixed(2)}%" title="${esc(t.arm && openFile ? `${openFile.path} · ${inTitle}` : inTitle)}">${dotMatrix(name, 8)}</div>`
             + `<div class="lb-bar" data-meter-ch="${t.n - 1}" style="left:9%;width:26%;top:${((128 - 64) / 124 * 100).toFixed(2)}%;height:${(44 / 124 * 100).toFixed(2)}%"></div></div>`),
         {
           in: inTitle,
@@ -225,8 +228,11 @@ export class SprocketsView {
       out: `OUTPUT: the PLAY head, ${f?.out_flow ?? 'wbs-sprockets-play'} (${s.tracks.length} channels)`,
       outBand: this.band('lb-band-out', 'film-out', s.tracks.length, () => true, (c) => `TRK ${c + 1} at the PLAY head`),
     }, 4);
-    this.el.innerHTML = `<div class="wbs-bay ir-bay lb-bay">${film}${transport}${tracks}</div>`;
-    this.meters = new Pod22Rack8(this.el.querySelector('.lb-bay')!);
+    // two tabs (user, 2026-12-04: "this should be 8 wide second page … Mag Writer"): the machine and its transport,
+    // then the eight M411s together on MAG WRITER (rack-ratio.ts: data-rack-break starts a bay on a tab of its own)
+    this.el.dataset.rackPageNames = 'SPROCKETS|MAG WRITER';
+    this.el.innerHTML = `<div class="wbs-bay ir-bay lb-bay">${film}${transport}</div><div class="wbs-bay ir-bay lb-bay lb-bay-tracks" data-rack-break="page">${tracks}</div>`;
+    this.meters = new Pod22Rack8(this.el.querySelector('.lb-bay-tracks')!);
     this.el.querySelectorAll('.lb-bar svg').forEach((v) => v.setAttribute('preserveAspectRatio', 'none'));
   }
 
