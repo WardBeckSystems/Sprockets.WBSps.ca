@@ -1,0 +1,123 @@
+/*! Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved. */
+/**
+ * The SPROCKETS engine, run by the Ward-Beck Audio Tap (apps/inserts sprockets.rs, /api/sprockets): eight M411
+ * tracks, the time of day as timecode, capture to Broadcast WAVE files cut every ten minutes with one second over.
+ *
+ * Polled five times a second while the tab shows; the timecode between polls runs on from the TAP's last word.
+ */
+
+const DAEMON = 'http://localhost:8467';
+export const RATE = 48000;
+
+export interface Track { n: number; flow: string; label: string; ch: number; gain_db: number; lo_db: number; hi_db: number; gap_db: number; scratch: boolean; arm: boolean; dbfs: number; rms: number; inputs: number[] }
+import type { Film } from './film';
+
+export interface LbFile { path: string; tc: string; tracks: number; seconds: number; open: boolean }
+export interface Sprockets {
+  tracks: Track[];
+  capture: boolean; state: 'off' | 'wait' | 'roll';
+  in: string; out: string;
+  fps: string; fps_choices: string[];
+  tc: string; sod: number; next_cut_s: number; chunk_s: number; overlap_s: number;
+  lock: boolean; ntp_offset: string;
+  folder: string; free_bytes: number | null; free_hours: number | null;
+  files: LbFile[];
+  flow: string;
+  film?: Film;
+  error: string;
+}
+
+export const TRACKS = 8;
+const blank = (): Sprockets => ({
+  tracks: Array.from({ length: TRACKS }, (_, i) => ({ n: i + 1, flow: '', label: '', ch: 0, gain_db: 0, lo_db: 0, hi_db: 0, gap_db: 0, scratch: false, arm: false, dbfs: -120, rms: -120, inputs: [] })),
+  capture: false, state: 'off', in: '', out: '', fps: '29.97', fps_choices: ['24', '25', '29.97', '30'],
+  tc: '', sod: 0, next_cut_s: 600, chunk_s: 600, overlap_s: 1, lock: false, ntp_offset: '',
+  folder: '', free_bytes: null, free_hours: null, files: [], flow: 'wbs-sprockets', error: '',
+});
+
+/** Samples since midnight → the timecode as the TAP labels it (29.97: drop frame, `;` before the frames). */
+export function tcLabel(sod: number, fps: string): string {
+  const p = (v: number) => String(v).padStart(2, '0');
+  let h: number, m: number, s: number, f: number;
+  if (fps === '29.97') {
+    let fr = Math.floor((sod * 30000) / (1001 * RATE));
+    const d = Math.floor(fr / 17982), md = fr % 17982;
+    fr += 18 * d + (md < 2 ? 0 : 2 * Math.floor((md - 2) / 1798));
+    [h, m, s, f] = [Math.floor(fr / 108000), Math.floor(fr / 1800) % 60, Math.floor(fr / 30) % 60, fr % 30];
+  } else {
+    const n = fps === '24' ? 24 : fps === '25' ? 25 : 30;
+    const fr = Math.floor((sod * n) / RATE);
+    [h, m, s, f] = [Math.floor(fr / (3600 * n)), Math.floor(fr / (60 * n)) % 60, Math.floor(fr / n) % 60, fr % n];
+  }
+  return `${p(h % 24)}:${p(m)}:${p(s)}${fps === '29.97' ? ';' : ':'}${p(f)}`;
+}
+
+class SprocketsClient {
+  s: Sprockets = blank();
+  online = false;
+  /** when the last word came (performance.now()), to run the timecode on */
+  private at = 0;
+  private listeners = new Set<() => void>();
+  private shape = '';
+  private timer = 0;
+  private busy = false;
+
+  onChange(cb: () => void): void { this.listeners.add(cb); }
+  private emit(): void { this.listeners.forEach((cb) => cb()); }
+
+  watch(visible: () => boolean): void {
+    if (this.timer) return;
+    this.timer = window.setInterval(() => { if (visible()) void this.poll(); }, 100);
+  }
+
+  /** perforations run now, on from the last poll at the film's speed (the film moves between polls) */
+  perfsNow(): number {
+    const f = this.s.film;
+    if (!this.online || !f) return 0;
+    return f.perfs_run + Math.max(0, Math.min(1, (performance.now() - this.at) / 1000)) * f.film_fps * f.perfs_per_frame;
+  }
+
+  /** samples since midnight now, run on from the last poll */
+  sodNow(): number {
+    if (!this.online) return 0;
+    return (this.s.sod + Math.max(0, Math.min(1, (performance.now() - this.at) / 1000)) * RATE) % (86400 * RATE);
+  }
+
+  private take(v: Partial<Sprockets>): void {
+    this.s = { ...blank(), ...v };
+    this.at = performance.now();
+  }
+
+  private async poll(): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      this.take(await (await fetch(`${DAEMON}/api/sprockets`, { cache: 'no-store' })).json());
+      this.online = true;
+    } catch {
+      if (this.online) { this.online = false; this.shape = ''; this.emit(); }
+      return;
+    } finally {
+      this.busy = false;
+    }
+    // redraw when anything but the meters and the clock changed
+    const { tc: _a, sod: _b, next_cut_s: _c, free_bytes: _d, free_hours: _e, film, ...rest } = this.s;
+    const shape = JSON.stringify({ ...rest, film: film && [film.input, film.input_label, film.offset_perfs, film.tracks, film.format], tracks: rest.tracks.map(({ dbfs: _x, rms: _y, inputs, ...t }) => ({ ...t, n_in: inputs?.length ?? 0 })), files: rest.files.map((f) => [f.path, f.open]) });
+    if (shape !== this.shape) { this.shape = shape; this.emit(); }
+  }
+
+  /** Send a change (the body of POST /api/sprockets). Null, or why not. */
+  set(body: Record<string, unknown>): string | null {
+    if (!this.online) return 'no TAP';
+    const t = body.track as Partial<Track> & { n: number } | undefined;
+    if (t) Object.assign(this.s.tracks[t.n - 1] ?? {}, t);
+    for (const k of ['capture', 'fps', 'folder'] as const) if (k in body) (this.s as any)[k] = body[k];
+    void fetch(`${DAEMON}/api/sprockets`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(async (r) => { if (r.ok) this.take(await r.json()); else this.s.error = await r.text(); })
+      .catch(() => {})
+      .finally(() => { this.shape = ''; void this.poll(); });
+    return null;
+  }
+}
+
+export const sprockets = new SprocketsClient();

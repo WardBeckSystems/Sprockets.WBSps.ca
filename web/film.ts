@@ -1,0 +1,153 @@
+/*! Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved. */
+/**
+ * The FILM machine (user, 2026-12-04: "a module that is a 35mm sprocket film running over heads … a record head
+ * playout that is a single MXL flow in and out for the record buffer and the playback buffer head … so the user can
+ * move the sprocket to head offset to make sync … a N TRACK TAP HEAD"; the drawing after the user's transport sketch:
+ * supply reel, tension arm, hold-back sprocket, damping roller, the drum with ERASE / RECORD / PLAY, damping roller,
+ * main drive sprocket, tension arm, take-up reel). Four modules wide.
+ *
+ *   top      the transport: reels and sprockets turn at the film's speed (35 mm: 18 in/s at 24 fps, 96 perfs a
+ *            second; 16 mm: 7.2 in/s, 24), the film's perforations run along its path.
+ *   front    the heads from the front over the full-coat: one lane per track (N, the RECORD head's flow), each lit
+ *            by its level; the RECORD head at the left, the PLAY head the offset further on. Drag the PLAY head
+ *            along the perforations (or turn the wheel over it; double-click: 0) to set the sprocket-to-head offset.
+ *   screens  OFFSET in frames + perfs, the milliseconds, FOOTAGE (feet + frames); 35 / 16 mm.
+ *
+ * The TAP runs the film (apps/inserts sprockets.rs, /api/sprockets {film}); the top screw picks the RECORD head's flow,
+ * the bottom screw shows the PLAY head's (wbs-sprockets-play).
+ */
+
+import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
+import type { Sprockets } from './sprockets';
+
+export interface Film {
+  input: string; input_label: string; format: string; stacks: number;
+  offset_perfs: number; max_perfs: number; offset_frames: string; offset_ms: number;
+  perfs_per_frame: number; film_fps: number; ips: number; feet: string; perfs_run: number;
+  in: number[]; out: number[]; out_flow: string; tracks: number;
+}
+
+const DM_ON = '#ff3b2f', DM_OFF = 'rgba(255, 59, 47, 0.08)';
+const dm = (text: string, cols: number) =>
+  `<svg viewBox="-0.8 -0.8 ${(cols * 6.2 - 1.2 + 1.6).toFixed(1)} 7.6" preserveAspectRatio="xMidYMid meet">${renderDotMatrix(text.slice(0, cols).padStart(cols), 0, 0, 1, DM_ON, DM_OFF)}</svg>`;
+const esc = (v: unknown): string => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+
+/** The front view: perforations this many px apart; this many perfs between the heads fit before the strip breaks. */
+export const PERF_PX = 9;
+export const RECORD_X = 150;
+const VIEW_PERFS = 64;
+
+/** A sprocket: a toothed wheel (`teeth` of them) that turns (the group with data-film-spin). */
+function sprocket(x: number, y: number, r: number, teeth: number, spin: string, brass = true): string {
+  const t = Array.from({ length: teeth }, (_, i) => `<rect x="-2" y="${-r - 5}" width="4" height="6" transform="rotate(${(360 / teeth) * i})"/>`).join('');
+  return `<g transform="translate(${x} ${y})"><g data-film-spin="${spin}"><g class="film-teeth">${t}</g>
+    <circle r="${r}" fill="url(#film-${brass ? 'brass' : 'steel'})"/><circle r="${r * 0.55}" fill="#1e293b"/>
+    <rect x="-1.5" y="${-r * 0.95}" width="3" height="${r * 0.4}" fill="#1e293b"/></g><circle r="${r * 0.18}" fill="#e2e8f0"/></g>`;
+}
+function reel(x: number, y: number, label: string, spin: string): string {
+  return `<g transform="translate(${x} ${y})"><circle r="56" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+    <g data-film-spin="${spin}"><circle r="44" fill="url(#film-oxide)"/><circle r="17" fill="#0b1120" stroke="#64748b"/>
+    ${[0, 120, 240].map((a) => `<rect x="-3" y="-40" width="6" height="18" rx="2" fill="#0b1120" transform="rotate(${a})"/>`).join('')}</g>
+    <text y="76" class="film-lbl">${label}</text></g>`;
+}
+const roller = (x: number, y: number, label?: string) =>
+  `<g transform="translate(${x} ${y})"><circle r="12" fill="url(#film-steel)" stroke="#334155"/><circle r="3" fill="#1e293b"/>${label ? `<text y="30" class="film-lbl">${label}</text>` : ''}</g>`;
+const arm = (x0: number, y0: number, x1: number, y1: number, label: string) =>
+  `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/><circle cx="${x0}" cy="${y0}" r="8" fill="url(#film-steel)"/>${roller(x1, y1)}<text x="${x1}" y="${y1 + 30}" class="film-lbl">${label}</text>`;
+
+/** The transport, after the user's drawing (viewBox 920 × 300). */
+function transportSvg(f: Film): string {
+  // the film's path: supply → arm → hold-back → damping → drum (over its top) → damping → drive → arm → take-up
+  const path = 'M 60 60 L 192 162 L 248 150 A 44 44 0 0 1 300 196 L 354 236 L 410 190 A 56 56 0 0 1 510 190 L 566 236 L 620 196 A 44 44 0 0 1 672 150 L 728 162 L 860 60';
+  return `<svg class="film-transport" viewBox="0 0 920 300" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <defs>
+      <radialGradient id="film-steel" cx="40%" cy="40%" r="60%"><stop offset="0" stop-color="#e2e8f0"/><stop offset="0.65" stop-color="#94a3b8"/><stop offset="1" stop-color="#475569"/></radialGradient>
+      <radialGradient id="film-brass" cx="40%" cy="40%" r="60%"><stop offset="0" stop-color="#fde68a"/><stop offset="0.6" stop-color="#d97706"/><stop offset="1" stop-color="#78350f"/></radialGradient>
+      <linearGradient id="film-oxide" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5c3a21"/><stop offset="0.5" stop-color="#7c4d2b"/><stop offset="1" stop-color="#4a2e19"/></linearGradient>
+      <linearGradient id="film-head" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#334155"/><stop offset="0.5" stop-color="#64748b"/><stop offset="1" stop-color="#1e293b"/></linearGradient>
+    </defs>
+    <text x="20" y="26" class="film-title">${f.format === 'WIDE' ? 'WIDE-BANDWIDTH' : `${esc(f.format)}MM`} FULL-COAT · ${f.ips} IPS @ ${f.film_fps} FPS · ${f.tracks}-TRACK TAP HEAD</text>
+    ${reel(70, 120, 'SUPPLY', 'reel')}${reel(850, 120, 'TAKE-UP', 'reel')}
+    <path d="${path}" fill="none" stroke="#7c4d2b" stroke-width="7" stroke-linejoin="round"/>
+    <path d="${path}" fill="none" stroke="#fde68a" stroke-width="2" stroke-dasharray="3 6" data-film-perfs class="film-perfs"/>
+    ${arm(150, 90, 192, 162, 'TENSION')}${arm(770, 90, 728, 162, 'TENSION')}
+    ${sprocket(270, 162, 30, 16, 'sprocket')}<text x="270" y="222" class="film-lbl film-brass">HOLD-BACK</text>
+    ${sprocket(650, 162, 30, 16, 'sprocket')}<text x="650" y="222" class="film-lbl film-brass">DRIVE</text>
+    ${roller(354, 236, 'DAMPING')}${roller(566, 236, 'DAMPING')}
+    <g transform="translate(460 205)"><g data-film-spin="drum"><circle r="58" fill="url(#film-steel)" stroke="#334155" stroke-width="2"/><circle r="40" fill="none" stroke="#475569" stroke-dasharray="4 4"/><circle r="11" fill="#1e293b"/></g><text y="84" class="film-lbl">DRUM</text></g>
+    <g transform="translate(372 62)"><rect width="176" height="58" rx="5" fill="#111827" stroke="#334155"/>
+      ${['ERASE', 'RECORD', 'PLAY'].map((h, i) => `<g transform="translate(${14 + i * 54} 10)"><text x="21" y="8" class="film-head-lbl film-head-${h.toLowerCase()}">${h}</text><rect y="14" width="42" height="28" rx="3" fill="url(#film-head)" stroke="#0b1120"/><rect x="20" y="16" width="2" height="24" class="film-gap" data-film-gap="${h.toLowerCase()}"/></g>`).join('')}
+    </g>
+  </svg>`;
+}
+
+/** The front view: N lanes over the full-coat, the two heads, the offset between them (viewBox 920 × 190). */
+function frontSvg(f: Film): string {
+  const n = Math.max(1, f.tracks), top = 34, h = 120, lane = h / n;
+  const gapPx = Math.min(f.offset_perfs, VIEW_PERFS) * PERF_PX;
+  const play = RECORD_X + gapPx;
+  const broken = f.offset_perfs > VIEW_PERFS;
+  const lanes = Array.from({ length: n }, (_, i) => `<rect x="20" y="${(top + i * lane + 0.6).toFixed(1)}" width="880" height="${(lane - 1.2).toFixed(1)}" class="film-lane" data-film-lane="${i}"/>`).join('');
+  const head = (x: number, kind: 'record' | 'play') => `<g class="film-fhead film-fhead-${kind}" transform="translate(${x} 0)"${kind === 'play' ? ' data-film-play' : ''}>
+      <rect x="-15" y="${top - 18}" width="30" height="${h + 36}" rx="4" fill="url(#film-head)" stroke="#0b1120"/>
+      ${Array.from({ length: n }, (_, i) => {
+        // 70 mm and wider: interleaved odd / even stacks, the gaps staggered (user's 70 mm drawing)
+        const dx = f.stacks > 1 ? (i % 2 ? 5 : -5) : 0;
+        return `<rect x="${-9 + dx * 0.6}" y="${(top + i * lane + lane * 0.15).toFixed(1)}" width="18" height="${Math.max(1, lane * 0.7).toFixed(1)}" rx="1" fill="#0f172a" stroke="#475569" stroke-width="0.6"/><rect x="${-0.8 + dx}" y="${(top + i * lane + lane * 0.15).toFixed(1)}" width="1.6" height="${Math.max(1, lane * 0.7).toFixed(1)}" class="film-gap" data-film-${kind}-gap="${i}"/>`;
+      }).join('')}
+      <text y="${top - 22}" class="film-head-lbl film-head-${kind}">${kind.toUpperCase()}${f.stacks > 1 ? ' ODD·EVEN' : ''}</text></g>`;
+  return `<svg class="film-front" viewBox="0 0 920 190" preserveAspectRatio="xMidYMid meet">
+    <rect x="20" y="${top - 16}" width="880" height="${h + 32}" rx="3" fill="url(#film-oxide)"/>
+    <g data-film-perfrow>${[top - 10, top + h + 4].map((y) => Array.from({ length: 100 }, (_, i) => `<rect x="${20 + i * PERF_PX * 2}" y="${y}" width="${PERF_PX * 0.9}" height="6" rx="1.5" fill="#1a1006"/>`).join('')).join('')}</g>
+    ${lanes}
+    <g class="film-traces">${Array.from({ length: n }, (_, i) => `<path data-film-trace="${i}" d=""/>`).join('')}</g>
+    <line x1="${RECORD_X}" y1="${top + h + 22}" x2="${play}" y2="${top + h + 22}" stroke="#fde68a" stroke-width="1.5"/>
+    ${Array.from({ length: Math.min(f.offset_perfs, VIEW_PERFS) + 1 }, (_, i) => `<line x1="${RECORD_X + i * PERF_PX}" y1="${top + h + 18}" x2="${RECORD_X + i * PERF_PX}" y2="${top + h + (i % f.perfs_per_frame ? 22 : 26)}" stroke="#fde68a" stroke-width="1"/>`).join('')}
+    ${broken ? `<text x="${play - 6}" y="${top + h + 16}" class="film-lbl" text-anchor="end">// ${f.offset_perfs} PERFS</text>` : ''}
+    ${head(RECORD_X, 'record')}${head(play, 'play')}
+  </svg>`;
+}
+
+/** The FILM's face (inside its module): the transport, the front view, the screens and the format keys. */
+export function filmFace(s: Sprockets, online: boolean): string {
+  const f = s.film;
+  if (!f) return '<div class="film-face"></div>';
+  return `<div class="film-face${online ? '' : ' ir-idle'}">
+    ${transportSvg(f)}
+    ${frontSvg(f)}
+    <div class="film-ctl">
+      <div class="film-scr" title="the sprocket-to-head offset: RECORD head to PLAY head, frames + perfs (drag the PLAY head)"><b>OFFSET</b><span data-film-scr="offset">${dm(f.offset_frames, 7)}</span></div>
+      <div class="film-scr" title="the offset in milliseconds"><b>MS</b><span data-film-scr="ms">${dm(f.offset_ms.toFixed(1), 7)}</span></div>
+      <div class="film-scr" title="footage run: feet + frames"><b>FOOTAGE</b><span data-film-scr="feet">${dm(f.feet, 8)}</span></div>
+      <div class="film-keys" title="tracks: an M411 each; the film as wide as they need (16 mm: 1, 35 mm: 6, 70 mm: 24, wide: 64)"><b>TRACKS</b><button type="button" class="film-key" data-film-tracks="-1" aria-label="one track fewer"${online ? '' : ' disabled'}>−</button><span class="film-n">${dm(String(f.tracks), 2)}</span><button type="button" class="film-key" data-film-tracks="1" aria-label="one track more"${online ? '' : ' disabled'}>+</button></div>
+    </div>
+  </div>`;
+}
+
+/** Each frame: reels, sprockets and drum turn, perforations run, lanes and head gaps light. */
+/** The film's geometry for the trace painter: lanes' tops and height in the front view. */
+export function laneOf(tracks: number, i: number): { y: number; h: number } {
+  const n = Math.max(1, tracks), h = 120 / n;
+  return { y: 34 + i * h, h };
+}
+
+export function paintFilm(el: HTMLElement, f: Film | undefined, perfs: number, online: boolean): void {
+  if (!f) return;
+  const turn = (spin: string, deg: number) => el.querySelectorAll(`[data-film-spin="${spin}"]`).forEach((g) => g.setAttribute('transform', `rotate(${deg.toFixed(1)})`));
+  // 16 teeth to a sprocket turn; the drum and reels slower
+  turn('sprocket', (perfs * 360) / 16);
+  turn('drum', (perfs * 360) / 40);
+  turn('reel', (perfs * 360) / 160);
+  el.querySelectorAll<SVGElement>('[data-film-perfs]').forEach((p) => p.setAttribute('stroke-dashoffset', (-perfs * 9 % 9).toFixed(2)));
+  // left to right (user's drawing: blank film → RECORD → PLAY)
+  el.querySelectorAll<SVGElement>('[data-film-perfrow]').forEach((p) => p.setAttribute('transform', `translate(${(((perfs * PERF_PX) % (PERF_PX * 2)) - PERF_PX * 2).toFixed(2)} 0)`));
+  const lit = (db: number | undefined) => online && (db ?? -120) > -60;
+  const a = (db: number | undefined) => (online ? Math.max(0, Math.min(1, ((db ?? -120) + 60) / 60)) : 0);
+  el.querySelectorAll<SVGElement>('[data-film-lane]').forEach((r) => { const i = +r.getAttribute('data-film-lane')!; r.style.setProperty('--a', a(Math.max(f.in[i] ?? -120, f.out[i] ?? -120)).toFixed(2)); });
+  el.querySelectorAll<SVGElement>('[data-film-record-gap]').forEach((r) => r.classList.toggle('lit', lit(f.in[+r.getAttribute('data-film-record-gap')!])));
+  el.querySelectorAll<SVGElement>('[data-film-play-gap]').forEach((r) => r.classList.toggle('lit', lit(f.out[+r.getAttribute('data-film-play-gap')!])));
+  el.querySelectorAll<SVGElement>('[data-film-gap="record"]').forEach((r) => r.classList.toggle('lit', lit(Math.max(...f.in, -120))));
+  el.querySelectorAll<SVGElement>('[data-film-gap="play"]').forEach((r) => r.classList.toggle('lit', lit(Math.max(...f.out, -120))));
+  const feet = el.querySelector<HTMLElement>('[data-film-scr="feet"]');
+  if (feet && feet.dataset.shown !== f.feet) { feet.dataset.shown = f.feet; feet.innerHTML = dm(f.feet, 8); }
+}
