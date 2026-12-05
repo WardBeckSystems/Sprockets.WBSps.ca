@@ -104,3 +104,11 @@
 .lb-mod .film-n { width: 36px; }
 .lb-mod .film-key { width: 24px; height: 22px; border: 1px solid #000; border-radius: 3px; background: linear-gradient(#3a4048, #1d2126); color: var(--wbs-ink, #e6eaee); font: 800 0.75rem 'Helvetica Neue', Helvetica, Arial, sans-serif; cursor: pointer; padding: 0; }
 .lb-mod .film-face.ir-idle { filter: saturate(0.7) brightness(0.85); }
+
+/* the menu's lists scroll; their buttons keep their height (squeezed to slivers they could not be read) */
+.lb-mod .lb-menu { left: 2px; right: 2px; max-height: 82%; }
+.lb-mod .lb-menu-list { flex: 0 1 auto; }
+.lb-mod .lb-menu-list > button { flex: none; line-height: 1.25; }
+.lb-mod .lb-menu-router, .lb-mod .lb-menu-list:has(> button:only-child) { flex: none; }
+.lb-mod .lb-menu-router button b { color: #fb923c; margin-right: 3px; }
+.lb-mod .lb-menu button:disabled { opacity: 0.4; cursor: default; }

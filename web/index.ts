@@ -16,7 +16,8 @@
  */
 
 import { installKnobDefs, panelHtml, toT, fromT, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
-import { racks } from '../../src/audio/engine/racks';
+import { racks, type RackFlow } from '../../src/audio/engine/racks';
+import { OUTPUTS, MXL_FLOW } from '../../WebRouter/src';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { Pod22Rack8 } from '../../src/views/pod22-micro';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
@@ -25,6 +26,20 @@ import { filmFace, paintFilm, laneOf, PERF_PX, RECORD_X } from './film';
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+/** The router's outputs first, by their router names, ready to pick (user, 2026-12-04: "the outputs of the routed
+ *  things should be here ready to go"); then every other flow. */
+const ROUTER_OUT = Object.entries(MXL_FLOW).map(([c, id]) => ({ id, tag: OUTPUTS[+c]?.tag ?? '', name: OUTPUTS[+c]?.name ?? id }));
+function flowList(flows: RackFlow[], on: (id: string) => boolean, attr: string): string {
+  const pick = (id: string, label: string, title: string, small = '', off = false) =>
+    `<button type="button" class="${on(id) ? 'lb-on' : ''}" ${attr}="${esc(id)}" title="${esc(title)}"${off ? ' disabled' : ''}>${label}${small ? ` <small>${esc(small)}</small>` : ''}</button>`;
+  const routed = ROUTER_OUT.map((r) => {
+    const f = flows.find((x) => x.id === r.id);
+    return pick(r.id, `<b>${esc(r.tag)}</b> ${esc(r.name)}`, f ? `${r.tag} ${r.name}: ${f.id} · ${f.channels} ch · ${f.rate / 1000} kHz` : `${r.tag} ${r.name}: not sent yet (${r.id})`, f ? String(f.channels) : '', !f);
+  }).join('');
+  const rest = flows.filter((x) => !ROUTER_OUT.some((r) => r.id === x.id))
+    .map((x) => pick(x.id, esc(x.label), `${x.id} · ${x.domain} · ${x.channels} ch · ${x.rate / 1000} kHz`, String(x.channels))).join('');
+  return `<b>ROUTER</b><div class="lb-menu-list lb-menu-router">${routed}</div><b>FLOWS</b><div class="lb-menu-list">${rest}</div>`;
+}
 const dB = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(Math.abs(v) < 10 && v % 1 ? 1 : 0)}`;
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -165,16 +180,15 @@ export class SprocketsView {
       const flows = racks.flows.filter((x) => x.id !== s.flow);
       const ch = flows.find((x) => x.id === t.flow)?.channels ?? t.inputs?.length ?? 0;
       body = `<b>INPUT · TRK ${n}</b><div class="lb-menu-list">`
-        + `<button type="button" class="${t.flow ? '' : 'lb-on'}" data-lb-pick-flow="">— none —</button>`
-        + flows.map((x) => `<button type="button" class="${x.id === t.flow ? 'lb-on' : ''}" data-lb-pick-flow="${esc(x.id)}" title="${esc(`${x.id} · ${x.domain} · ${x.channels} ch · ${x.rate / 1000} kHz`)}">${esc(x.label)} <small>${x.channels}</small></button>`).join('')
-        + '</div>'
+        + `<button type="button" class="${t.flow ? '' : 'lb-on'}" data-lb-pick-flow="">— none —</button></div>`
+        + flowList(flows, (id) => id === t.flow, 'data-lb-pick-flow')
         + (t.flow ? `<b>CHANNEL</b><div class="lb-menu-chs"><button type="button" class="${t.ch ? '' : 'lb-on'}" data-lb-pick-ch="0">SUM</button>${Array.from({ length: ch }, (_, c) => `<button type="button" class="${t.ch === c + 1 ? 'lb-on' : ''}" data-lb-pick-ch="${c + 1}">${c + 1}</button>`).join('')}</div>` : '');
     } else if (mod === 'FILM' && k === 'in') {
       const flows = racks.flows.filter((x) => x.id !== s.flow && x.id !== s.film?.out_flow);
       body = `<b>INPUT · ONE FLOW, CHANNEL n TO TRACK n</b><div class="lb-menu-list">`
-        + `<button type="button" class="${s.film?.input ? '' : 'lb-on'}" data-lb-pick-input="">— each M411 its own —</button>`
-        + flows.map((x) => `<button type="button" class="${x.id === s.film?.input ? 'lb-on' : ''}" data-lb-pick-input="${esc(x.id)}" title="${esc(`${x.id} · ${x.channels} ch`)}">${esc(x.label)} <small>${x.channels}</small></button>`).join('')
-        + '</div><small>picking one sets the tracks to its channels: as many as it has</small>';
+        + `<button type="button" class="${s.film?.input ? '' : 'lb-on'}" data-lb-pick-input="">— each M411 its own —</button></div>`
+        + flowList(flows, (id) => id === s.film?.input, 'data-lb-pick-input')
+        + '<small>picking one sets the tracks to its channels: as many as it has</small>';
     } else if (mod === 'FILM') {
       body = `<b>OUTPUT · PLAY HEAD</b><div class="lb-menu-list"><button type="button" class="lb-on" disabled>${esc(s.film?.out_flow ?? '')} · ${s.tracks.length} ch</button></div><small>the film, read back ${esc(s.film?.offset_frames ?? '')} frames + perfs after the RECORD head</small>`;
     } else if (t) {
