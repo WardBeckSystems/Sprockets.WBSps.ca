@@ -63,9 +63,11 @@ function sprocket(x: number, y: number, r: number, teeth: number, spin: string, 
     <circle r="${r}" fill="url(#film-${brass ? 'brass' : 'steel'})"/><circle r="${r * 0.55}" fill="#1e293b"/>
     <rect x="-1.5" y="${-r * 0.95}" width="3" height="${r * 0.4}" fill="#1e293b"/></g><circle r="${r * 0.18}" fill="#e2e8f0"/></g>`;
 }
+/** The oxide pack on a reel (radius, px). */
+const PACK_R = 44;
 function reel(x: number, y: number, label: string, spin: string): string {
   return `<g transform="translate(${x} ${y})"><circle r="56" fill="#0f172a" stroke="#475569" stroke-width="2"/>
-    <g data-film-spin="${spin}"><circle r="44" fill="url(#film-oxide)"/><circle r="17" fill="#0b1120" stroke="#64748b"/>
+    <g data-film-spin="${spin}"><circle r="${PACK_R}" fill="url(#film-oxide)"/><circle r="17" fill="#0b1120" stroke="#64748b"/>
     ${[0, 120, 240].map((a) => `<rect x="-3" y="-40" width="6" height="18" rx="2" fill="#0b1120" transform="rotate(${a})"/>`).join('')}</g>
     <text y="76" class="film-lbl">${label}</text></g>`;
 }
@@ -74,10 +76,60 @@ const roller = (x: number, y: number, label?: string) =>
 const arm = (x0: number, y0: number, x1: number, y1: number, label: string) =>
   `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/><circle cx="${x0}" cy="${y0}" r="8" fill="url(#film-steel)"/>${roller(x1, y1)}<text x="${x1}" y="${y1 + 30}" class="film-lbl">${label}</text>`;
 
+/** A wheel the film runs on: centre, the radius of the film's centre line on it, and the way it turns (1 = clockwise). */
+type Wheel = [x: number, y: number, r: number, cw: 1 | -1];
+/** Half the film's thickness: it sits on a wheel's face, not through it. */
+const FILM_HALF = 3.5;
+/** The threading: off the top of the supply pack, under the tension roller, over the hold-back, under a damping roller,
+ *  over the drum, under a damping roller, over the drive, under the tension roller, onto the top of the take-up pack. */
+const THREADING: Wheel[] = [
+  [70, 120, PACK_R, 1],
+  [192, 162, 12 + FILM_HALF, -1],
+  [270, 162, 30 + FILM_HALF, 1],
+  [354, 236, 12 + FILM_HALF, -1],
+  [460, 205, 58 + FILM_HALF, 1],
+  [566, 236, 12 + FILM_HALF, -1],
+  [650, 162, 30 + FILM_HALF, 1],
+  [728, 162, 12 + FILM_HALF, -1],
+  [850, 120, PACK_R, 1],
+];
+
+/** The straight run from wheel a to wheel b: where it leaves a and where it lands on b (tangent to both, turning
+ *  each wheel its own way). */
+function tangent(a: Wheel, b: Wheel): [number, number, number, number] {
+  const [x1, y1, r1, c1] = a, [x2, y2, r2, c2] = b;
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
+  // signed radii: the normal n from each centre to its touch point satisfies n·d = R1 − R2
+  const R1 = -c1 * r1, R2 = -c2 * r2, k = (R1 - R2) / L, h = Math.sqrt(Math.max(0, 1 - k * k));
+  const ux = dx / L, uy = dy / L;
+  for (const sgn of [1, -1]) {
+    const nx = k * ux - sgn * h * uy, ny = k * uy + sgn * h * ux;
+    const t = [x1 + R1 * nx, y1 + R1 * ny, x2 + R2 * nx, y2 + R2 * ny] as [number, number, number, number];
+    // the film leaving a must move the way a turns there (screen y down: clockwise = (−n.y, n.x))
+    const ox = (t[0] - x1) / r1, oy = (t[1] - y1) / r1;
+    if (((t[2] - t[0]) * -oy + (t[3] - t[1]) * ox) * c1 > 0) return t;
+  }
+  return [x1, y1, x2, y2];
+}
+
+/** The film's path: tangent runs between the wheels, wrapped round each one. */
+function filmPath(): string {
+  const f = (v: number) => v.toFixed(1);
+  const runs = THREADING.slice(1).map((w, i) => tangent(THREADING[i], w));
+  let d = `M ${f(runs[0][0])} ${f(runs[0][1])} L ${f(runs[0][2])} ${f(runs[0][3])}`;
+  for (let i = 1; i < runs.length; i++) {
+    const [x, y, r, cw] = THREADING[i];
+    const a0 = Math.atan2(runs[i - 1][3] - y, runs[i - 1][2] - x), a1 = Math.atan2(runs[i][1] - y, runs[i][0] - x);
+    const sweep = ((cw * (a1 - a0)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+    d += ` A ${f(r)} ${f(r)} 0 ${sweep > Math.PI ? 1 : 0} ${cw > 0 ? 1 : 0} ${f(runs[i][0])} ${f(runs[i][1])} L ${f(runs[i][2])} ${f(runs[i][3])}`;
+  }
+  return d;
+}
+
 /** The transport, after the user's drawing (viewBox 920 × 300). */
 function transportSvg(f: Film): string {
   // the film's path: supply → arm → hold-back → damping → drum (over its top) → damping → drive → arm → take-up
-  const path = 'M 60 60 L 192 162 L 248 150 A 44 44 0 0 1 300 196 L 354 236 L 410 190 A 56 56 0 0 1 510 190 L 566 236 L 620 196 A 44 44 0 0 1 672 150 L 728 162 L 860 60';
+  const path = filmPath();
   return `<svg class="film-transport" viewBox="0 0 920 300" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
     <defs>
       <radialGradient id="film-steel" cx="40%" cy="40%" r="60%"><stop offset="0" stop-color="#e2e8f0"/><stop offset="0.65" stop-color="#94a3b8"/><stop offset="1" stop-color="#475569"/></radialGradient>
