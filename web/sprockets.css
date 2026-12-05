@@ -68,6 +68,7 @@
 .lb-mod .lb-files li.lb-err { color: #ef4444; opacity: 1; }
 /* no hat under these modules: the slot is the module */
 .routing-unit .wbs-bay > .ir-slot.lb-slot { height: 574.2px !important; }
+.routing-unit .ir-slot.lb-slot > .wbs-mod.wbs-mod { height: 574.2px !important; --wbs-screw-b: var(--wbs-screw); padding-bottom: 26px; }
 /* the EQ trims: screwdriver pots, an aluminium body, the slot turned to the setting */
 .lb-mod .lb-trim { padding: 0; border: 0; background: none; cursor: ns-resize; border-radius: 50%; }
 .lb-mod .lb-trim svg { width: 100%; height: 100%; display: block; }
