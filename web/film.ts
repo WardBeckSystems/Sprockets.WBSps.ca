@@ -19,6 +19,7 @@
 
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import type { Sprockets } from './sprockets';
+import { putAttr, putVar } from '../../src/modules/visible-loop';
 
 export interface Film {
   input: string; input_label: string; format: string; stacks: number;
@@ -231,19 +232,19 @@ export function laneOf(tracks: number, i: number): { y: number; h: number } {
 /** Each frame: reels, sprockets and drum turn, perforations and the pilot run, lanes and head gaps light. */
 export function paintFilm(el: HTMLElement, f: Film | undefined, perfs: number, online: boolean): void {
   if (!f) return;
-  const turn = (spin: string, deg: number) => el.querySelectorAll(`[data-film-spin="${spin}"]`).forEach((g) => g.setAttribute('transform', `rotate(${deg.toFixed(1)})`));
+  const turn = (spin: string, deg: number) => el.querySelectorAll(`[data-film-spin="${spin}"]`).forEach((g) => putAttr(g, 'transform', `rotate(${deg.toFixed(1)})`));
   // 16 teeth to a sprocket turn; the drum and reels slower
   turn('sprocket', (perfs * 360) / 16);
   turn('drum', (perfs * 360) / 40);
   turn('reel', (perfs * 360) / 160);
-  el.querySelectorAll<SVGElement>('[data-film-perfs]').forEach((p) => p.setAttribute('stroke-dashoffset', (-perfs * 9 % 9).toFixed(2)));
+  el.querySelectorAll<SVGElement>('[data-film-perfs]').forEach((p) => putAttr(p, 'stroke-dashoffset', (-perfs * 9 % 9).toFixed(2)));
   // left to right (user's drawing: blank film → RECORD → PLAY)
   // the timecode pilot runs with the film, always
-  el.querySelectorAll<SVGElement>('[data-film-tc]').forEach((p) => p.setAttribute('transform', `translate(${(((perfs * PERF_PX) % TC_PERIOD) - TC_PERIOD).toFixed(2)} 0)`));
-  el.querySelectorAll<SVGElement>('[data-film-perfrow]').forEach((p) => p.setAttribute('transform', `translate(${(((perfs * PERF_PX) % (PERF_PX * 2)) - PERF_PX * 2).toFixed(2)} 0)`));
+  el.querySelectorAll<SVGElement>('[data-film-tc]').forEach((p) => putAttr(p, 'transform', `translate(${(((perfs * PERF_PX) % TC_PERIOD) - TC_PERIOD).toFixed(2)} 0)`));
+  el.querySelectorAll<SVGElement>('[data-film-perfrow]').forEach((p) => putAttr(p, 'transform', `translate(${(((perfs * PERF_PX) % (PERF_PX * 2)) - PERF_PX * 2).toFixed(2)} 0)`));
   const lit = (db: number | undefined) => online && (db ?? -120) > -60;
   const a = (db: number | undefined) => (online ? Math.max(0, Math.min(1, ((db ?? -120) + 60) / 60)) : 0);
-  el.querySelectorAll<SVGElement>('[data-film-lane]').forEach((r) => { const i = +r.getAttribute('data-film-lane')!; r.style.setProperty('--a', a(Math.max(f.in[i] ?? -120, f.out[i] ?? -120)).toFixed(2)); });
+  el.querySelectorAll<SVGElement>('[data-film-lane]').forEach((r) => { const i = +r.getAttribute('data-film-lane')!; putVar(r, '--a', a(Math.max(f.in[i] ?? -120, f.out[i] ?? -120)).toFixed(2)); });
   el.querySelectorAll<SVGElement>('[data-film-record-gap]').forEach((r) => r.classList.toggle('lit', lit(f.in[+r.getAttribute('data-film-record-gap')!])));
   el.querySelectorAll<SVGElement>('[data-film-play-gap]').forEach((r) => r.classList.toggle('lit', lit(f.out[+r.getAttribute('data-film-play-gap')!])));
   el.querySelectorAll<SVGElement>('[data-film-gap="record"]').forEach((r) => r.classList.toggle('lit', lit(Math.max(...f.in, -120))));

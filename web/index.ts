@@ -17,6 +17,7 @@
 
 import { installKnobDefs, panelHtml, toT, fromT, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
 import { racks, type RackFlow } from '../../src/audio/engine/racks';
+import { shownFrames, putText, putVar } from '../../src/modules/visible-loop';
 import { OUTPUTS, MXL_FLOW } from '../../WebRouter/src';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { Pod22Rack8 } from '../../src/views/pod22-micro';
@@ -125,11 +126,11 @@ export class SprocketsView {
 
   build(): this {
     installKnobDefs();
-    const shown = () => this.el.offsetParent != null;
+    const seen = this.el; // lazy: polled and drawn only while on screen
     sprockets.onChange(() => this.render());
-    sprockets.watch(shown);
+    sprockets.watch(seen);
     racks.onChange(() => this.render()); // the flows the inputs offer
-    racks.watch(shown);
+    racks.watch(seen);
     this.render();
     this.el.addEventListener('click', (e) => this.click(e));
     this.el.addEventListener('change', (e) => this.change(e));
@@ -144,8 +145,7 @@ export class SprocketsView {
       else if (this.playHead(e)) { this.setOffset(0); this.render(); }
     });
     registerApiHover((el) => this.apiOf(el));
-    const tick = () => { requestAnimationFrame(tick); if (shown()) this.paint(); };
-    tick();
+    shownFrames(seen, () => this.paint()); // lazy: a frame loop only while on screen
     return this;
   }
 
@@ -201,6 +201,7 @@ export class SprocketsView {
 
   private render(): void {
     if (this.dragging) return; // the knob in the hand, the field being typed in keep their elements
+    this.spHtml = null; // a new film face: its splices written again
     const s = sprockets.s;
     const on = sprockets.online;
     const openFile = s.files.find((f) => f.open);
@@ -428,6 +429,7 @@ export class SprocketsView {
    *  motor cue 8 s before, the changeover cue 1 s before, each four frames burnt in the top right corner. The
    *  perforation each began at the RECORD head. */
   private burns: number[] = [];
+  private spHtml: string | null = null;
   private lastLeft: number | null = null;
   /** Each frame: the film's motion, the levels laid on it at the RECORD head, carried right to the PLAY head (user's
    *  "Sprocketed Magnetic Film" drawing: blank film left of the RECORD head, the flux right of it). */
@@ -452,10 +454,12 @@ export class SprocketsView {
     el.classList.toggle('rolling', roll);
     const sp = el.querySelector('[data-film-splices]');
     const by = laneOf(n, 0).y + 7;
-    if (sp) sp.innerHTML = this.splices.map(([p, start]) => spliceSvg(RECORD_X + (perfs - p) * PERF_PX, start)).join('')
+    // (written only when there is something new: no splice and no burn on the film, nothing is written)
+    const spHtml = this.splices.map(([p, start]) => spliceSvg(RECORD_X + (perfs - p) * PERF_PX, start)).join('')
       // four frames each, a burn in every frame's corner (the frame's last perforation), as far as the film has run
       + this.burns.flatMap((p) => [0, 1, 2, 3].map((k) => p + (k + 1) * f.perfs_per_frame - 1).filter((q) => q <= perfs)
         .map((q) => burnSvg(RECORD_X + (perfs - q) * PERF_PX, by))).join('');
+    if (sp && spHtml !== this.spHtml) { this.spHtml = spHtml; sp.innerHTML = spHtml; }
     el.querySelectorAll<SVGPathElement>('[data-film-trace]').forEach((p) => {
       const i = +p.dataset.filmTrace!, run = this.flux[i]!;
       const db = on ? f.in[i] ?? -120 : -120;
@@ -482,12 +486,12 @@ export class SprocketsView {
     const label = tcLabel(sod, s.fps);
     if (tc && tc.dataset.shown !== label) { tc.dataset.shown = label; tc.innerHTML = dotMatrix(label); }
     const cut = this.el.querySelector<HTMLElement>('[data-lb-cut]');
-    if (cut) cut.textContent = on ? mmss(s.chunk_s - ((sod / 48000) % s.chunk_s)) : '--:--';
+    if (cut) putText(cut, on ? mmss(s.chunk_s - ((sod / 48000) % s.chunk_s)) : '--:--');
     // the cue marks in the countdown's corner, as a projectionist sees them: the motor cue at 8 s, the changeover at 1 s
     const left = s.chunk_s - ((sod / 48000) % s.chunk_s);
     this.el.querySelectorAll<HTMLElement>('[data-lb-burn]').forEach((b) => b.classList.toggle('on', on && left <= +b.dataset.lbBurn!));
     const free = this.el.querySelector<HTMLElement>('[data-lb-free]');
-    if (free) free.textContent = on && s.free_hours != null ? `${s.free_hours} h free` : '';
+    if (free) putText(free, on && s.free_hours != null ? `${s.free_hours} h free` : '');
     const roll = s.state === 'roll';
     const lamps: Record<string, Record<string, boolean>> = { TRANSPORT: { lock: s.lock, wait: s.state === 'wait', roll } };
     for (const t of s.tracks) lamps[`TRK${t.n}`] = { arm: t.arm, scratch: t.scratch, rec: roll && t.arm };
@@ -503,7 +507,7 @@ export class SprocketsView {
     this.el.querySelectorAll<HTMLElement>('[data-lb-band]').forEach((band) => {
       const k = band.dataset.lbBand!, n = +(k.match(/\d+$/)?.[0] ?? 0);
       const lv = k === 'film-in' ? s.film?.in ?? [] : k === 'film-out' ? s.film?.out ?? [] : k.startsWith('in') ? s.tracks[n - 1]?.inputs ?? [] : k === 'out' ? s.tracks.map((t) => t.dbfs) : [s.tracks[n - 1]?.dbfs ?? -120];
-      band.querySelectorAll<HTMLElement>('b').forEach((b, c) => b.style.setProperty('--h', h(lv[c])));
+      band.querySelectorAll<HTMLElement>('b').forEach((b, c) => putVar(b, '--h', h(lv[c])));
     });
   }
 

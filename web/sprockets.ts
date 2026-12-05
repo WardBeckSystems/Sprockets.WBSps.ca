@@ -6,6 +6,8 @@
  * Polled five times a second while the tab shows; the timecode between polls runs on from the TAP's last word.
  */
 
+import { ShownTimer } from '../../src/modules/visible-loop';
+
 const DAEMON = 'http://localhost:8467';
 export const RATE = 48000;
 
@@ -66,16 +68,15 @@ class SprocketsClient {
   private at = 0;
   private listeners = new Set<() => void>();
   private shape = '';
-  private timer = 0;
+  /** while a view watching shows (lazy: nothing while none does) */
+  private timer = new ShownTimer(100, () => void this.poll());
   private busy = false;
 
   onChange(cb: () => void): void { this.listeners.add(cb); }
   private emit(): void { this.listeners.forEach((cb) => cb()); }
 
-  watch(visible: () => boolean): void {
-    if (this.timer) return;
-    this.timer = window.setInterval(() => { if (visible()) void this.poll(); }, 100);
-  }
+  /** Poll while el (a view of this) is on screen; more than one view may watch */
+  watch(el: Element): void { this.timer.watch(el); }
 
   /** where the film was last drawn, so it runs on without the TAP */
   private run = { perfs: 0, at: performance.now() };
