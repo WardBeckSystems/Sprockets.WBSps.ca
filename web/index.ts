@@ -235,14 +235,14 @@ export class SprocketsView {
       out: `OUTPUT: the files, in ${s.folder || 'the folder'} (click to choose)`,
       outBand: this.band('lb-band-out', 'out', s.tracks.length, (c) => !!s.tracks[c]?.arm, (c) => `TRK ${c + 1}${s.tracks[c]?.arm ? ' (armed)' : ''}`),
     }, 2);
-    // the machine (user, 2026-12-04: "this is the tab"): the film, its heads, the tracks; four modules wide
+    // the machine (user, 2026-12-04: "this is the tab"): the film, its heads, the tracks; seven modules wide
     const f = s.film;
     const film = this.slot('FILM', 'SPROCKETS', 'Recorder · Player', filmFace(s, on), {
       in: `INPUT: ${f?.input ? `${f.input_label || f.input}, channel n to track n` : 'each M411 its own'} (click to choose one flow for all)`,
       inBand: this.band('lb-band-in', 'film-in', s.tracks.length, () => true, (c) => `TRK ${c + 1} at the RECORD head`),
       out: `OUTPUT: the PLAY head, ${f?.out_flow ?? 'wbs-sprockets-play'} (${s.tracks.length} channels)`,
       outBand: this.band('lb-band-out', 'film-out', s.tracks.length, () => true, (c) => `TRK ${c + 1} at the PLAY head`),
-    }, 5); // five wide (user, 2026-12-04: "one more module wide")
+    }, 7); // seven wide (user, 2026-12-04: "one more module wide"; 2026-12-05: "make the tape heads 2 more module wide")
     // two tabs (user, 2026-12-04: "this should be 8 wide second page … Mag Writer"): the machine and its transport,
     // then the eight M411s together on MAG WRITER (rack-ratio.ts: data-rack-break starts a bay on a tab of its own)
     this.el.dataset.rackPageNames = 'SPROCKETS|MAG WRITER';
