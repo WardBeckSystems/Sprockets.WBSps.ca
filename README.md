@@ -2,13 +2,13 @@
 
 SPROCKETS, the recorder and player of the Ward-Beck XTM: a sprocketed magnetic-film machine (full-coat, sepmag) with
 an M411 transcription amplifier for every track, a RECORD head and a PLAY head, and a timecode-locked capture to
-Broadcast WAVE files cut every ten minutes.
+Broadcast WAVE files cut every ten minutes. Two tabs: SPROCKETS (FILM and TRANSPORT), then MAG WRITER (the M411s).
 
 | Module | |
 |---|---|
-| **FILM** (five wide) | the transport (supply reel, tension arm, hold-back sprocket, damping roller, the drum with ERASE / RECORD / PLAY, damping roller, drive sprocket, take-up reel) and the heads from the front over the oxide: one lane per track, the level laid on the film at the RECORD head and carried left to right to the PLAY head. Drag the PLAY head along the perforations (wheel: one perf; double-click: 0) to set the sprocket-to-head offset; OFFSET (frames + perfs), MS, FOOTAGE (feet + frames), TRACKS − / +. The stock follows the tracks: 16 mm for one (7.2 in/s), 35 mm up to six (18 in/s, four perfs a frame), 70 mm up to 24 (22.5 in/s, five perfs, interleaved odd / even head stacks), wide beyond. Top screw: one input flow, channel n to track n; bottom screw: the PLAY head's flow, `wbs-sprockets-play` |
-| **TRANSPORT** (two wide) | the time of day as timecode (this machine's clock, kept by NTP; LOCK lit while NTP is synchronized), 24 / 25 / 29.97 DF / 30, IN and OUT (a capture waits for IN and stops at OUT), ENABLE CAPTURE, the next cut, the free hours, the newest files; bottom screw: the folder |
-| **M411** ×N (1969, transcription preamplifier) | a track: a red screen with its input, ARM, GAIN, SCRATCH (the data sheet's selectable filter, −6 dB at 6 kHz, −20 dB at 10 kHz), the EQ trims LO EQ (100 Hz shelf), HI EQ (5 kHz shelf), GAP EQ (a resonant peak, 0 … +5.5 dB, 20 → 10 kHz), its micro POD-22 bar, REC; top screw: its input (any flow, one channel or the sum, every channel's level beside the screw) |
+| **FILM** (five wide; Recorder · Player) | the transport (supply reel, tension arm, hold-back sprocket, damping roller, the drum with ERASE / RECORD / PLAY, damping roller, drive sprocket, take-up reel), the film off the supply pack, round every wheel on clean tangents and onto the take-up pack; the heads from the front over the oxide: one lane per track, the level laid on the film at the RECORD head and carried left to right to the PLAY head. Drag the PLAY head along the perforations (wheel: one perf; double-click: 0) to set the sprocket-to-head offset. The stock always runs (TAP or not, recording or not), a timecode pilot along it; a take rolling to disk chops it (a splice at the RECORD head, again when it stops), and before each cut the motor (8 s) and changeover (1 s) cues are burnt on four frames at the RECORD head; OFFSET (frames + perfs), MS, FOOTAGE (feet + frames), TRACKS − / +. The stock follows the tracks: 16 mm for one (7.2 in/s), 35 mm up to six (18 in/s, four perfs a frame), 70 mm up to 24 (22.5 in/s, five perfs, interleaved odd / even head stacks), wide beyond. Top screw: one input flow, channel n to track n; bottom screw: the PLAY head's flow, `wbs-sprockets-play` |
+| **TRANSPORT** (two wide) | the time of day as timecode (this machine's clock, kept by NTP; LOCK lit while NTP is synchronized), 24 / 25 / 29.97 DF / 30, IN and OUT (a capture waits for IN and stops at OUT), ENABLE CAPTURE (the first time, RECORD TO asks where the files go), the next cut with its two cue lamps, the free hours, the newest files; bottom screw: the folder |
+| **M411** ×N (1969\|2, transcription preamplifier; on MAG WRITER) | a track: a red screen with the file it goes into (HH-MM-SS) or ARMED, ARM, GAIN, SCRATCH (the data sheet's selectable filter, −6 dB at 6 kHz, −20 dB at 10 kHz), the EQ trims LO EQ (100 Hz shelf), HI EQ (5 kHz shelf), GAP EQ (a resonant peak, 0 … +5.5 dB, 20 → 10 kHz), its micro POD-22 bar, REC; top screw: its input (the router's outputs first, by their router names, then any flow; one channel or the sum, every channel's level beside the screw) |
 
 Capture: every armed track into one 24-bit 48 kHz Broadcast WAVE (bext TimeReference = samples since local midnight,
 iXML track names and timecode rate) in `<folder>/YYYY-MM-DD/YYYY-MM-DD HH-MM-SS.wav`, named by the clock. A file is cut
@@ -16,6 +16,7 @@ on every 10-minute mark of the day and runs one second past it: consecutive file
 
 The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) does the work
 (`apps/inserts/src/sprockets.rs`, `GET` / `POST /api/sprockets`); rest the pointer on any control for its API call.
-`web/index.ts` draws the rack, `web/film.ts` the film machine, `web/sprockets.ts` polls the TAP, `web/sprockets.css`.
+The rack polls and draws only while it is on screen. `web/index.ts` draws the rack, `web/film.ts` the film machine,
+`web/sprockets.ts` polls the TAP, `web/sprockets.css`.
 
 Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved.
