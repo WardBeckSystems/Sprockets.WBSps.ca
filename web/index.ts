@@ -22,7 +22,7 @@ import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { Pod22Rack8 } from '../../src/views/pod22-micro';
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import { sprockets, tcLabel, type Track } from './sprockets';
-import { filmFace, paintFilm, laneOf, PERF_PX, RECORD_X } from './film';
+import { filmFace, paintFilm, laneOf, spliceSvg, PERF_PX, RECORD_X } from './film';
 
 const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -420,6 +420,10 @@ export class SprocketsView {
 
   /** What the RECORD head laid on the film: per lane, (perforation, level) as the film ran past it. */
   private flux: Array<Array<[number, number]>> = [];
+  /** Where the stock was chopped (user, 2026-12-04: "WHEN record is hit the stock gets chopped and the recording to
+   *  disk begins"): the perforation at the RECORD head, and whether the take began (or ended) there. */
+  private splices: Array<[number, boolean]> = [];
+  private rolled: boolean | null = null;
   /** Each frame: the film's motion, the levels laid on it at the RECORD head, carried right to the PLAY head (user's
    *  "Sprocketed Magnetic Film" drawing: blank film left of the RECORD head, the flux right of it). */
   private paintTrace(el: HTMLElement, perfs: number, on: boolean): void {
@@ -427,7 +431,17 @@ export class SprocketsView {
     paintFilm(el, f, perfs, on);
     if (!f) return;
     const n = f.tracks, span = (900 - RECORD_X) / PERF_PX + 2;
-    if (this.flux.length !== n) this.flux = Array.from({ length: n }, () => []);
+    // a film that ran back (a new TAP, a restart) starts clean
+    const last = this.flux[0]?.[this.flux[0].length - 1]?.[0];
+    if (this.flux.length !== n || (last != null && perfs < last)) { this.flux = Array.from({ length: n }, () => []); this.splices = []; }
+    // RECORD hit: the stock chopped at the RECORD head, the take to disk from there; let go: chopped again
+    const roll = on && sprockets.s.state === 'roll';
+    if (this.rolled !== null && roll !== this.rolled) this.splices.push([perfs, roll]);
+    this.rolled = roll;
+    this.splices = this.splices.filter(([p]) => perfs - p <= span);
+    el.classList.toggle('rolling', roll);
+    const sp = el.querySelector('[data-film-splices]');
+    if (sp) sp.innerHTML = this.splices.map(([p, start]) => spliceSvg(RECORD_X + (perfs - p) * PERF_PX, start)).join('');
     el.querySelectorAll<SVGPathElement>('[data-film-trace]').forEach((p) => {
       const i = +p.dataset.filmTrace!, run = this.flux[i]!;
       const db = on ? f.in[i] ?? -120 : -120;
@@ -451,7 +465,7 @@ export class SprocketsView {
     const s = sprockets.s, on = sprockets.online;
     const sod = sprockets.sodNow();
     const tc = this.el.querySelector<HTMLElement>('[data-lb-tc]');
-    const label = on ? tcLabel(sod, s.fps) : '--:--:--:--';
+    const label = tcLabel(sod, s.fps);
     if (tc && tc.dataset.shown !== label) { tc.dataset.shown = label; tc.innerHTML = dotMatrix(label); }
     const cut = this.el.querySelector<HTMLElement>('[data-lb-cut]');
     if (cut) cut.textContent = on ? mmss(s.chunk_s - ((sod / 48000) % s.chunk_s)) : '--:--';

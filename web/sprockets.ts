@@ -33,6 +33,13 @@ const blank = (): Sprockets => ({
   capture: false, state: 'off', in: '', out: '', fps: '29.97', fps_choices: ['24', '25', '29.97', '30'],
   tc: '', sod: 0, next_cut_s: 600, chunk_s: 600, overlap_s: 1, lock: false, ntp_offset: '',
   folder: '', free_bytes: null, free_hours: null, files: [], flow: 'wbs-sprockets', error: '',
+  film: FILM0(),
+});
+/** The film with no TAP: eight tracks of 70 mm at 29.97, the stock still running (user, 2026-12-04: "the film stock
+ *  to be moving recording or not"). */
+const FILM0 = (): Film => ({
+  input: '', input_label: '', format: '70', stacks: 2, offset_perfs: 24, max_perfs: 0, offset_frames: '4+4', offset_ms: 160.2,
+  perfs_per_frame: 5, film_fps: 29.97, ips: (22.5 * 29.97) / 24, feet: '0+00', perfs_run: 0, in: [], out: [], out_flow: '', tracks: 8,
 });
 
 /** Samples since midnight → the timecode as the TAP labels it (29.97: drop frame, `;` before the frames). */
@@ -70,16 +77,23 @@ class SprocketsClient {
     this.timer = window.setInterval(() => { if (visible()) void this.poll(); }, 100);
   }
 
-  /** perforations run now, on from the last poll at the film's speed (the film moves between polls) */
+  /** where the film was last drawn, so it runs on without the TAP */
+  private run = { perfs: 0, at: performance.now() };
+
+  /** perforations run now, on from the last poll at the film's speed (the film moves between polls, and always:
+   *  recording or not, the TAP there or not) */
   perfsNow(): number {
-    const f = this.s.film;
-    if (!this.online || !f) return 0;
-    return f.perfs_run + Math.max(0, Math.min(1, (performance.now() - this.at) / 1000)) * f.film_fps * f.perfs_per_frame;
+    const f = this.s.film ?? FILM0(), now = performance.now(), speed = f.film_fps * f.perfs_per_frame;
+    const perfs = this.online && this.s.film
+      ? f.perfs_run + Math.max(0, Math.min(1, (now - this.at) / 1000)) * speed
+      : this.run.perfs + ((now - this.run.at) / 1000) * speed;
+    this.run = { perfs, at: now };
+    return perfs;
   }
 
-  /** samples since midnight now, run on from the last poll */
+  /** samples since midnight now, run on from the last poll (no TAP: this computer's clock) */
   sodNow(): number {
-    if (!this.online) return 0;
+    if (!this.online) { const d = new Date(); return ((d.getTime() - new Date(d).setHours(0, 0, 0, 0)) / 1000) * RATE; }
     return (this.s.sod + Math.max(0, Math.min(1, (performance.now() - this.at) / 1000)) * RATE) % (86400 * RATE);
   }
 

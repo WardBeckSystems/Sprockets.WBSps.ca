@@ -103,6 +103,13 @@
 .lb-mod .film-keys b { width: 100%; text-align: center; }
 .lb-mod .film-n { width: 36px; }
 .lb-mod .film-key { width: 24px; height: 22px; border: 1px solid #000; border-radius: 3px; background: linear-gradient(#3a4048, #1d2126); color: var(--wbs-ink, #e6eaee); font: 800 0.75rem 'Helvetica Neue', Helvetica, Arial, sans-serif; cursor: pointer; padding: 0; }
+.lb-mod .film-pilot path { fill: none; stroke: #fbbf24; stroke-width: 0.9; opacity: 0.8; }
+.lb-mod .film-tc-lbl { font: 700 7px ui-monospace, monospace; fill: #fde68a; }
+.lb-mod .film-gap-tc.lit { fill: #fbbf24; filter: drop-shadow(0 0 2px #fbbf24); }
+.lb-mod .film-splice-tape { fill: rgba(226, 232, 240, 0.22); stroke: rgba(226, 232, 240, 0.5); stroke-width: 0.6; }
+.lb-mod .film-splice-cut { stroke: #f8fafc; stroke-width: 1.6; }
+.lb-mod .film-splice-in .film-splice-cut { stroke: #ff3b2f; filter: drop-shadow(0 0 2px #ff3b2f); }
+.lb-mod .film-face.rolling .film-head-record { fill: #ff3b2f; }
 .lb-mod .film-face.ir-idle { filter: saturate(0.7) brightness(0.85); }
 
 /* the menu's lists scroll; their buttons keep their height (squeezed to slivers they could not be read) */
