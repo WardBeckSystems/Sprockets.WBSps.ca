@@ -116,13 +116,24 @@ function tangent(a: Wheel, b: Wheel): [number, number, number, number] {
 function filmPath(): string {
   const f = (v: number) => v.toFixed(1);
   const runs = THREADING.slice(1).map((w, i) => tangent(THREADING[i], w));
-  let d = `M ${f(runs[0][0])} ${f(runs[0][1])} L ${f(runs[0][2])} ${f(runs[0][3])}`;
+  // wound on: the film comes off the supply pack's edge and goes round the take-up's (user, 2026-12-04: "this needs to
+  // curve under or go onto the spool"), WIND of a turn each, so it is never a loose end in the air
+  const WIND = (300 / 360) * 2 * Math.PI;
+  const onPack = ([x, y, r, cw]: Wheel, px: number, py: number, back: boolean): [number, number] => {
+    const a = Math.atan2(py - y, px - x) + (back ? -1 : 1) * cw * WIND;
+    return [x + r * Math.cos(a), y + r * Math.sin(a)];
+  };
+  const [sw, tw] = [THREADING[0], THREADING[THREADING.length - 1]];
+  const s0 = onPack(sw, runs[0][0], runs[0][1], true);
+  let d = `M ${f(s0[0])} ${f(s0[1])} A ${f(sw[2])} ${f(sw[2])} 0 1 ${sw[3] > 0 ? 1 : 0} ${f(runs[0][0])} ${f(runs[0][1])} L ${f(runs[0][2])} ${f(runs[0][3])}`;
   for (let i = 1; i < runs.length; i++) {
     const [x, y, r, cw] = THREADING[i];
     const a0 = Math.atan2(runs[i - 1][3] - y, runs[i - 1][2] - x), a1 = Math.atan2(runs[i][1] - y, runs[i][0] - x);
     const sweep = ((cw * (a1 - a0)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
     d += ` A ${f(r)} ${f(r)} 0 ${sweep > Math.PI ? 1 : 0} ${cw > 0 ? 1 : 0} ${f(runs[i][0])} ${f(runs[i][1])} L ${f(runs[i][2])} ${f(runs[i][3])}`;
   }
+  const last = runs[runs.length - 1], t1 = onPack(tw, last[2], last[3], false);
+  d += ` A ${f(tw[2])} ${f(tw[2])} 0 1 ${tw[3] > 0 ? 1 : 0} ${f(t1[0])} ${f(t1[1])}`;
   return d;
 }
 
