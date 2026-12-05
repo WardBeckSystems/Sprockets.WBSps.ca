@@ -60,10 +60,10 @@ const M411_PANEL: Panel = {
   ],
 };
 
-/** The EQ trims (user, 2026-12-04: "in the M411 we needed the EQ functions as trim pots", the Inovonics 390's
- *  column of LO EQ / HI EQ / GAP EQ): screwdriver pots beside the bar, ± 6 dB. */
+/** The EQ trims (user, 2026-12-04: "in the M411 we needed the EQ functions as trim pots"):
+ *  LO EQ / HI EQ / GAP EQ, screwdriver pots beside the bar, ± 6 dB. */
 export const TRIM_DB = 6;
-/** GAP EQ: 0 … +5.5 dB, the peak falling 20 → 10 kHz as it comes up (the Inovonics 390 manual, fig. 7). */
+/** GAP EQ: 0 … +5.5 dB, the peak falling 20 → 10 kHz as it comes up. */
 export const GAP_DB = 5.5;
 const TRIMS: [TrimKey, string, string][] = [['lo_db', 'LO EQ', '100 Hz shelf'], ['hi_db', 'HI EQ', '5 kHz shelf'], ['gap_db', 'GAP EQ', 'resonant peak, 20 → 10 kHz as it comes up (the head gap)']];
 type TrimKey = 'lo_db' | 'hi_db' | 'gap_db';
