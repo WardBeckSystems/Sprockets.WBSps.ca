@@ -64,7 +64,6 @@
 .lb-mod .lb-menu-chs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
 .lb-mod .lb-menu-chs button { text-align: center; padding: 2px 0; }
 .lb-mod .lb-menu-chs button:first-child { grid-column: span 2; }
-.lb-mod .lb-menu input.lb-folder { font: 600 0.55rem ui-monospace, monospace; padding: 3px 4px; width: 100%; box-sizing: border-box; }
 .lb-mod .lb-files li.lb-err { color: #ef4444; opacity: 1; }
 /* no hat under these modules: the slot is the module */
 .routing-unit .wbs-bay > .ir-slot.lb-slot { height: 574.2px !important; }
@@ -142,3 +141,5 @@
 .lb-ask input { padding: 6px 8px; font: 700 0.8rem ui-monospace, monospace; color: #ff3b2f; background: #0a0606; border: 1px solid #000; border-radius: 2px; }
 .lb-ask div { display: flex; justify-content: flex-end; gap: 8px; }
 .lb-ask .wbs-key { width: auto; padding: 0 14px; height: 28px; }
+.lb-mod .lb-bin { align-items: center; }
+.lb-mod .lb-bin .dm-name { max-width: none; }

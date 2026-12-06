@@ -26,7 +26,7 @@ import { sprockets, tcLabel, type Track } from './sprockets';
 import { FilmTrace, filmFace, PERF_PX, RECORD_X } from './FILM';
 import { esc, flowList, dB, dotMatrix, mmss } from './kit';
 import { m411Face, GAIN, TRIMS, TRIM_DB, GAP_DB, trimAngle, type TrimKey } from './M411';
-import { transportFace, askFolder, FPS } from './TRANSPORT';
+import { transportFace, askFolder, FPS, OTHER } from './TRANSPORT';
 
 export { TRIM_DB, GAP_DB };
 
@@ -108,7 +108,7 @@ export class SprocketsView {
     } else if (t) {
       body = `<b>OUTPUT · TRK ${n}</b><div class="lb-menu-list"><button type="button" class="lb-on" disabled>${esc(s.flow)} · CH ${n}</button></div><small>into every file while ARMED; the router hears it as ${esc(s.flow)}</small>`;
     } else {
-      body = `<b>OUTPUT · FILES</b><input type="text" class="lb-folder" data-lb-folder value="${esc(s.folder)}" spellcheck="false" aria-label="the folder the files go to (a folder per day in it)"${sprockets.online ? '' : ' disabled'}><small>a folder per day in it · ${esc(s.flow)}: all eight tracks</small>`;
+      body = `<b>OUTPUT · FILES</b><small>into the BIN on the face, a folder per day in it · ${esc(s.flow)}: all eight tracks</small>`;
     }
     return `<div class="lb-menu lb-menu-${k}" role="menu">${body}</div>`;
   }
@@ -132,7 +132,7 @@ export class SprocketsView {
     }).join('');
     const face = transportFace(s, on);
     const transport = this.slot('TRANSPORT', 'SPROCKETS', 'Timecode · Capture', face, {
-      out: `OUTPUT: the files, in ${s.folder || 'the folder'} (click to choose)`,
+      out: 'OUTPUT: the files, into the BIN (click to see)',
       outBand: this.band('lb-band-out', 'out', s.tracks.length, (c) => !!s.tracks[c]?.arm, (c) => `TRK ${c + 1}${s.tracks[c]?.arm ? ' (armed)' : ''}`),
     }, 2);
     // the machine (user, 2026-12-04: "this is the tab"): the film, its heads, the tracks; seven modules wide
@@ -156,7 +156,11 @@ export class SprocketsView {
     if (t.matches('select[data-lb-flow]')) sprockets.set({ track: { n: +t.dataset.lbFlow!, flow: (t as HTMLSelectElement).value, ch: 0 } });
     else if (t.matches('select[data-lb-ch]')) sprockets.set({ track: { n: +t.dataset.lbCh!, ch: +(t as HTMLSelectElement).value } });
     else if (t.matches('input[data-lb-tcin]')) sprockets.set({ [t.dataset.lbTcin!]: (t as HTMLInputElement).value.trim() });
-    else if (t.matches('input[data-lb-folder]')) sprockets.set({ folder: (t as HTMLInputElement).value.trim() });
+    else if (t.matches('select[data-lb-bin]')) {
+      const v = (t as HTMLSelectElement).value;
+      if (v === OTHER) { (t as HTMLSelectElement).value = sprockets.s.folder; askFolder(sprockets.s.folder, (folder) => sprockets.set({ folder }), true); }
+      else sprockets.set({ folder: v });
+    }
     else return;
     this.dragging = false;
     (t as HTMLElement).blur();
@@ -367,7 +371,7 @@ export class SprocketsView {
       const n = +h.dataset.lbN!, k = h.dataset.lbTrim as TrimKey, t = TRIMS.find((x) => x[0] === k)!;
       return post(`${t[1]} (${t[2]})`, `${dB(s.tracks[n - 1]?.[k] ?? 0)} dB`, `−${TRIM_DB} … +${TRIM_DB} dB`, { track: { n, [k]: s.tracks[n - 1]?.[k] ?? 0 } }, `tracks[${n - 1}].${k}`);
     }
-    if (h.matches('input[data-lb-folder]')) return post('folder', s.folder, 'a path: a folder per day in it', { folder: s.folder }, 'folder');
+    if (h.matches('select[data-lb-bin]')) return post('BIN', s.folder, 'a path ("" = the default): a folder per day in it; the choices in folders', { folder: s.folder }, 'folder');
     const m = h.dataset.irMod, key = h.dataset.irKey;
     if (!m || !key) return null;
     const trk = /^TRK(\d)$/.exec(m);

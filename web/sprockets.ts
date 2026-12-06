@@ -22,7 +22,7 @@ export interface Sprockets {
   fps: string; fps_choices: string[];
   tc: string; sod: number; next_cut_s: number; chunk_s: number; overlap_s: number;
   lock: boolean; ntp_offset: string;
-  folder: string; free_bytes: number | null; free_hours: number | null;
+  folder: string; /** where the bin can go (the TAP's choices: now, default, recent, each drive) */ folders?: string[]; free_bytes: number | null; free_hours: number | null;
   files: LbFile[];
   flow: string;
   film?: Film;

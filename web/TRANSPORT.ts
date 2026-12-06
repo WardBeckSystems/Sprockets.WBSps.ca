@@ -1,6 +1,7 @@
 /*! Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved. */
 /** The SPROCKETS TRANSPORT, two modules wide: timecode (NTP), frame rate, IN and OUT, ENABLE CAPTURE, the next cut,
- *  the files; and RECORD TO, the folder asked before the first capture. */
+ *  the files; the BIN, the folder the files go to (a red picker); and RECORD TO, the folder asked before the first
+ *  capture. */
 
 import { panelHtml, type Panel, type PanelItem } from '../../src/modules/insert-rack';
 import { esc, base, dotMatrix } from './kit';
@@ -19,6 +20,7 @@ const TRANSPORT_PANEL: Panel = {
     ]),
     { kind: 'push', key: 'in', label: 'IN: mark the timecode now (again: clear)', at: [10, 82], d: 8, colour: 'white' }, { kind: 'text', at: [10, 76.5], s: 'IN', size: 2.2 },
     { kind: 'push', key: 'out', label: 'OUT: mark the timecode now (again: clear)', at: [10, 66], d: 8, colour: 'white' }, { kind: 'text', at: [10, 60.5], s: 'OUT', size: 2.2 },
+    { kind: 'text', at: [10, 53.8], s: 'BIN', size: 2.2 },
     { kind: 'push', key: 'capture', label: 'ENABLE CAPTURE', at: [16, 40], d: 13, colour: 'red' },
     { kind: 'led', label: 'waiting for IN', at: [8, 27], colour: 'amber', meter: 'wait' },
     { kind: 'led', label: 'capturing', at: [24, 27], colour: 'red', meter: 'roll' },
@@ -39,6 +41,9 @@ export function transportFace(s: Sprockets, on: boolean): string {
       over('lb-tc', 4, 124, 77.28, 108, `<span data-lb-tc>${dotMatrix('--:--:--:--')}</span>`, 'title="the time of day, this machine\'s clock kept by NTP"'),
       over('lb-field', 18, 85.5, 77.28, 78.5, `<input type="text" class="lb-tcin" data-lb-tcin="in" value="${esc(s.in)}" placeholder="--:--:--:--" spellcheck="false" aria-label="IN timecode"${sprockets.online ? '' : ' disabled'}>`),
       over('lb-field', 18, 69.5, 77.28, 62.5, `<input type="text" class="lb-tcin" data-lb-tcin="out" value="${esc(s.out)}" placeholder="--:--:--:--" spellcheck="false" aria-label="OUT timecode"${sprockets.online ? '' : ' disabled'}>`),
+      // the BIN (user, 2026-12-06: "the path and a selector to the path"): the folder on a red screen, a click picks
+      // another of the TAP's choices or OTHER, typed in RECORD TO
+      over('lb-field lb-bin', 18, 57, 77.28, 50.5, `<select data-lb-bin aria-label="BIN: the folder the files go to, a folder per day in it" title="${esc(s.folder)}"${sprockets.online ? '' : ' disabled'}>${[...new Set([s.folder, ...(s.folders ?? [])].filter(Boolean))].map((f) => `<option value="${esc(f)}"${f === s.folder ? ' selected' : ''}>${esc(f)}</option>`).join('')}<option value="${OTHER}">OTHER FOLDER…</option></select>`),
       over('lb-cut', 34, 50, 77.28, 30, '<b>NEXT CUT</b><span data-lb-cut>--:--</span><small data-lb-free></small><i class="lb-burns" title="the cue marks: motor at 8 s, changeover at 1 s"><i data-lb-burn="8"></i><i data-lb-burn="1"></i></i>'),
       over('lb-files', 4, 17, 77.28, 2, `<ol>${s.error ? `<li class="lb-err" title="${esc(s.error)}">${esc(s.error)}</li>` : ''}${on ? '' : '<li class="lb-err">needs the Ward-Beck Audio Tap</li>'}${files}</ol>`),
     ].join('') + '</div>');
@@ -51,8 +56,11 @@ export function transportFace(s: Sprockets, on: boolean): string {
  * not asked again for that folder in this browser (ASKED_KEY); a folder per day goes in it.
  */
 const ASKED_KEY = 'xtm.sprockets.folder';
-export function askFolder(now: string, go: (folder: string) => void): void {
-  try { if (now && localStorage.getItem(ASKED_KEY) === now) return go(now); } catch {}
+/** the BIN picker's last choice: type a folder */
+export const OTHER = '\u0000other';
+/** `ask`: always ask (the BIN's OTHER FOLDER…), not only before the first capture */
+export function askFolder(now: string, go: (folder: string) => void, ask = false): void {
+  try { if (!ask && now && localStorage.getItem(ASKED_KEY) === now) return go(now); } catch {}
   const back = document.createElement('div');
   back.className = 'lb-ask-back';
   back.innerHTML = `<form class="lb-ask" role="dialog" aria-label="Where to record">
