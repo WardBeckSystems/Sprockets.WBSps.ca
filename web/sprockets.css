@@ -96,7 +96,9 @@
 .lb-mod .film-fhead-play { cursor: ew-resize; }
 .lb-mod .film-fhead-play:hover > rect:first-child { stroke: #22c55e; stroke-width: 2; }
 .lb-mod .film-lane { fill: rgba(255, 210, 140, calc(0.05 + var(--a, 0) * 0.12)); }
-.lb-mod .film-traces path { fill: rgba(253, 230, 138, 0.55); stroke: #fde68a; stroke-width: 0.5; }
+/* the audio written on the film in the theme's colour, its legend ink (user, 2026-12-06: "the writing of the audio
+   should be the themes colours") */
+.lb-mod .film-traces path { fill: color-mix(in srgb, var(--wbs-legend, #fde68a) 55%, transparent); stroke: var(--wbs-legend, #fde68a); stroke-width: 0.5; }
 .lb-mod .film-ctl { flex: 1 1 auto; display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 0 6px; min-height: 0; }
 /* the labels twice the size they were (user, 2026-12-04: "2X the font size") */
 .lb-mod .film-scr, .lb-mod .film-keys { display: flex; flex-direction: column; align-items: center; gap: 3px; font: 800 1rem 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.08em; color: var(--wbs-ink, #e6eaee); }
