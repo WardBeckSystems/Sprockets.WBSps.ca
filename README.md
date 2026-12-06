@@ -16,7 +16,8 @@ on every 10-minute mark of the day and runs one second past it: consecutive file
 
 The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) does the work
 (`apps/inserts/src/sprockets.rs`, `GET` / `POST /api/sprockets`); rest the pointer on any control for its API call.
-The rack polls and draws only while it is on screen. `web/index.ts` draws the rack, `web/film.ts` the film machine,
-`web/sprockets.ts` polls the TAP, `web/sprockets.css`.
+The rack polls and draws only while it is on screen. One file per module: `web/FILM.ts` the film machine,
+`web/TRANSPORT.ts` the transport (and RECORD TO), `web/M411.ts` a track; `web/kit.ts` the helpers they share,
+`web/index.ts` the rack, `web/sprockets.ts` polls the TAP, `web/sprockets.css`.
 
 Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved.

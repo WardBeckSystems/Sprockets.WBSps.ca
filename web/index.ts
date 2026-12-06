@@ -13,113 +13,27 @@
  *
  * The TAP does the work (apps/inserts sprockets.rs → /api/sprockets). Without it the modules are drawn in colour,
  * nothing lit, and the inputs say 'no TAP'.
+ *
+ * One file per module: FILM.ts, TRANSPORT.ts, M411.ts; the helpers they share in kit.ts; this file the rack.
  */
 
-import { installKnobDefs, panelHtml, toT, fromT, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
-import { racks, type RackFlow } from '../../src/audio/engine/racks';
+import { installKnobDefs, toT, fromT } from '../../src/modules/insert-rack';
+import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, putText, putVar } from '../../src/modules/visible-loop';
-import { OUTPUTS, MXL_FLOW } from '../../WebRouter/src';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { Pod22Rack8 } from '../../src/views/pod22-micro';
-import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import { sprockets, tcLabel, type Track } from './sprockets';
-import { filmFace, paintFilm, laneOf, spliceSvg, burnSvg, PERF_PX, RECORD_X } from './film';
+import { FilmTrace, filmFace, PERF_PX, RECORD_X } from './FILM';
+import { esc, flowList, dB, dotMatrix, mmss } from './kit';
+import { m411Face, GAIN, TRIMS, TRIM_DB, GAP_DB, trimAngle, type TrimKey } from './M411';
+import { transportFace, askFolder, FPS } from './TRANSPORT';
 
-const esc = (v: unknown): string =>
-  String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-/** The router's outputs first, by their router names, ready to pick (user, 2026-12-04: "the outputs of the routed
- *  things should be here ready to go"); then every other flow. */
-const ROUTER_OUT = Object.entries(MXL_FLOW).map(([c, id]) => ({ id, tag: OUTPUTS[+c]?.tag ?? '', name: OUTPUTS[+c]?.name ?? id }));
-function flowList(flows: RackFlow[], on: (id: string) => boolean, attr: string): string {
-  const pick = (id: string, label: string, title: string, small = '', off = false) =>
-    `<button type="button" class="${on(id) ? 'lb-on' : ''}" ${attr}="${esc(id)}" title="${esc(title)}"${off ? ' disabled' : ''}>${label}${small ? ` <small>${esc(small)}</small>` : ''}</button>`;
-  const routed = ROUTER_OUT.map((r) => {
-    const f = flows.find((x) => x.id === r.id);
-    return pick(r.id, `<b>${esc(r.tag)}</b> ${esc(r.name)}`, f ? `${r.tag} ${r.name}: ${f.id} · ${f.channels} ch · ${f.rate / 1000} kHz` : `${r.tag} ${r.name}: not sent yet (${r.id})`, f ? String(f.channels) : '', !f);
-  }).join('');
-  const rest = flows.filter((x) => !ROUTER_OUT.some((r) => r.id === x.id))
-    .map((x) => pick(x.id, esc(x.label), `${x.id} · ${x.domain} · ${x.channels} ch · ${x.rate / 1000} kHz`, String(x.channels))).join('');
-  return `<b>ROUTER</b><div class="lb-menu-list lb-menu-router">${routed}</div><b>FLOWS</b><div class="lb-menu-list">${rest}</div>`;
-}
-const dB = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(Math.abs(v) < 10 && v % 1 ? 1 : 0)}`;
-const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
-const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-
-/** The little screens: the XTM's own 5×7 dot matrix, in red (user, 2026-12-04: "same as xtm but red"). */
-const DM_ON = '#ff3b2f', DM_OFF = 'rgba(255, 59, 47, 0.08)';
-const dotMatrix = (text: string, cols = text.length): string => {
-  const t = text.slice(0, cols).padEnd(cols);
-  return `<svg viewBox="-0.8 -0.8 ${(cols * 6.2 - 1.2 + 1.6).toFixed(1)} 7.6" preserveAspectRatio="xMidYMid meet">${renderDotMatrix(t, 0, 0, 1, DM_ON, DM_OFF)}</svg>`;
-};
-/** A file's name for an eight-character screen: its clock, HH-MM-SS (the date is its folder). */
-const fileClock = (p: string) => (/(\d\d-\d\d-\d\d)(?: \(\d+\))?\.wav$/i.exec(p)?.[1] ?? base(p).replace(/\.wav$/i, '')).toUpperCase().slice(0, 8);
-
-/** A key, its legend and its lamp, across the panel (the COMS's rows). */
-const keyRow = (key: string, label: string, y: number, colour: 'red' | 'white' | 'black', lamp: string, led: 'red' | 'amber' | 'green' = 'green'): PanelItem[] => [
-  { kind: 'push', key, label, at: [9, y], d: 8, colour },
-  { kind: 'text', at: [22, y], s: label, size: 2.3 },
-  { kind: 'led', label, at: [34, y], colour: led, meter: lamp },
-];
-
-const GAIN: PanelKnob = {
-  kind: 'knob', key: 'gain_db', label: 'GAIN', at: [20.3, 92], d: 10, min: -20, max: 20, step: 0.5, unit: 'dB',
-  scale: [[-20, '−20'], [0, '0'], [20, '+20']], fmt: (v) => `${dB(v)} dB`,
-};
-/** The M411 as a track: ARM, GAIN, SCRATCH; the bar and REC under them. */
-const M411_PANEL: Panel = {
-  w: 40.64, top: 128, bottom: 4,
-  items: [
-    ...keyRow('arm', 'ARM', 111, 'red', 'arm', 'red'),
-    GAIN, { kind: 'text', at: [20.3, 82.5], s: 'GAIN', size: 2.2 },
-    ...keyRow('scratch', 'SCRATCH', 72, 'black', 'scratch', 'amber'),
-    { kind: 'led', label: 'recording', at: [20.3, 12], colour: 'red', meter: 'rec' }, { kind: 'text', at: [20.3, 7], s: 'REC', size: 2.1 },
-  ],
-};
-
-/** The EQ trims (user, 2026-12-04: "in the M411 we needed the EQ functions as trim pots"):
- *  LO EQ / HI EQ / GAP EQ, screwdriver pots beside the bar, ± 6 dB. */
-export const TRIM_DB = 6;
-/** GAP EQ: 0 … +5.5 dB, the peak falling 20 → 10 kHz as it comes up. */
-export const GAP_DB = 5.5;
-const TRIMS: [TrimKey, string, string][] = [['lo_db', 'LO EQ', '100 Hz shelf'], ['hi_db', 'HI EQ', '5 kHz shelf'], ['gap_db', 'GAP EQ', 'resonant peak, 20 → 10 kHz as it comes up (the head gap)']];
-type TrimKey = 'lo_db' | 'hi_db' | 'gap_db';
-const trimAngle = (v: number, k: TrimKey = 'lo_db') => (k === 'gap_db' ? -135 + (270 * v) / GAP_DB : -135 + (270 * (v + TRIM_DB)) / (2 * TRIM_DB));
-function trimHtml(t: Track, k: TrimKey, label: string, y: number): string {
-  const v = t[k] ?? 0, span = 124, x = 31;
-  const what = TRIMS.find((x) => x[0] === k)![2];
-  return `<span class="ir-p ir-t lb-trim-t" style="left:${((19 / 40.64) * 100).toFixed(2)}%;top:${(((128 - y) / span) * 100).toFixed(2)}%;font-size:calc(var(--u) * 1.9)">${label}</span>`
-    + `<button type="button" class="ir-p lb-trim" data-lb-trim="${k}" data-lb-n="${t.n}" aria-label="${esc(`${label} TRK ${t.n}`)}" title="${esc(`${label} (${what}) ${dB(v)} dB: turn with the wheel or drag; double-click: 0`)}" style="left:${((x / 40.64) * 100).toFixed(2)}%;top:${(((128 - y) / span) * 100).toFixed(2)}%;width:calc(var(--u) * 6.4);height:calc(var(--u) * 6.4)">`
-    + `<svg viewBox="-10 -10 20 20"><circle r="9.4" class="lb-trim-body"/><circle r="7.2" class="lb-trim-face"/><g class="lb-trim-rot" transform="rotate(${trimAngle(v, k).toFixed(1)})"><rect x="-1" y="-7" width="2" height="14" rx="0.6" class="lb-trim-slot"/></g><circle cx="0" cy="-9.4" r="0.9" class="lb-trim-mark"/></svg></button>`;
-}
-
-/** The transport, two modules wide: the timecode is drawn over the panel (lb-tc), the rest are panel parts. */
-const W2 = 81.28;
-const FPS = ['24', '25', '29.97', '30'];
-const TRANSPORT_PANEL: Panel = {
-  w: W2, top: 128, bottom: 4,
-  items: [
-    { kind: 'led', label: 'LOCK: NTP synchronized', at: [10, 100], colour: 'green', meter: 'lock' }, { kind: 'text', at: [10, 95], s: 'LOCK', size: 2.1 },
-    ...FPS.flatMap((f, i): PanelItem[] => [
-      { kind: 'push', key: 'fps', label: `${f} fps`, at: [28 + i * 14, 100], d: 6.5, colour: 'black', value: i },
-      { kind: 'text', at: [28 + i * 14, 95], s: f, size: 2.1 },
-    ]),
-    { kind: 'push', key: 'in', label: 'IN: mark the timecode now (again: clear)', at: [10, 82], d: 8, colour: 'white' }, { kind: 'text', at: [10, 76.5], s: 'IN', size: 2.2 },
-    { kind: 'push', key: 'out', label: 'OUT: mark the timecode now (again: clear)', at: [10, 66], d: 8, colour: 'white' }, { kind: 'text', at: [10, 60.5], s: 'OUT', size: 2.2 },
-    { kind: 'push', key: 'capture', label: 'ENABLE CAPTURE', at: [16, 40], d: 13, colour: 'red' },
-    { kind: 'led', label: 'waiting for IN', at: [8, 27], colour: 'amber', meter: 'wait' },
-    { kind: 'led', label: 'capturing', at: [24, 27], colour: 'red', meter: 'roll' },
-    { kind: 'text', at: [16, 21], s: 'ENABLE CAPTURE', size: 2.2 },
-  ],
-};
-/** Something drawn over the panel, by its corners in panel millimetres. */
-const over = (cls: string, x0: number, y0: number, x1: number, y1: number, html: string, attrs = ''): string => {
-  const span = TRANSPORT_PANEL.top - TRANSPORT_PANEL.bottom;
-  return `<div class="${cls}" ${attrs} style="left:${((x0 / W2) * 100).toFixed(2)}%;top:${(((TRANSPORT_PANEL.top - y0) / span) * 100).toFixed(2)}%;width:${(((x1 - x0) / W2) * 100).toFixed(2)}%;height:${(((y0 - y1) / span) * 100).toFixed(2)}%">${html}</div>`;
-};
+export { TRIM_DB, GAP_DB };
 
 export class SprocketsView {
   private dragging = false;
   private meters: Pod22Rack8 | null = null;
+  private trace = new FilmTrace();
   /** the screw whose menu is open */
   private menu: { mod: string; k: 'in' | 'out' } | null = null;
   constructor(private el: HTMLElement) {}
@@ -201,20 +115,14 @@ export class SprocketsView {
 
   private render(): void {
     if (this.dragging) return; // the knob in the hand, the field being typed in keep their elements
-    this.spHtml = null; // a new film face: its splices written again
+    this.trace.spHtml = null; // a new film face: its splices written again
     const s = sprockets.s;
     const on = sprockets.online;
     const openFile = s.files.find((f) => f.open);
     const tracks = s.tracks.map((t) => {
-      // the screen: the file the track goes into (user, 2026-12-04: "this should be the file name and 8 wide"); the Tap
-      // names them by the clock, YYYY-MM-DD HH-MM-SS.wav, so the time fills the eight
-      const name = !on ? 'NO TAP' : t.arm && openFile ? fileClock(openFile.path) : t.arm ? 'ARMED' : '--------';
-      const inTitle = `INPUT: ${on ? (t.flow ? `${t.label || t.flow}, ${t.ch ? `channel ${t.ch}` : 'the mono sum'}` : 'none') : 'start the Ward-Beck Audio Tap'} (click to choose)`;
+      const { face, inTitle } = m411Face(t, on, openFile);
       const nIn = t.inputs?.length ?? 0;
-      return this.slot(`TRK${t.n}`, 'M411', `Transcription · TRK ${t.n}`,
-        panelHtml({ id: `TRK${t.n}` }, M411_PANEL, { arm: t.arm, gain_db: t.gain_db, scratch: t.scratch })
-          .replace(/<\/div>$/, TRIMS.map(([k, label], j) => trimHtml(t, k, label, 58 - j * 13)).join('') + `<div class="lb-screen" style="left:6%;width:88%;top:${((128 - 126.5) / 124 * 100).toFixed(2)}%;height:${(7 / 124 * 100).toFixed(2)}%" title="${esc(t.arm && openFile ? `${openFile.path} · ${inTitle}` : inTitle)}">${dotMatrix(name, 8)}</div>`
-            + `<div class="lb-bar" data-meter-ch="${t.n - 1}" style="left:9%;width:26%;top:${((128 - 64) / 124 * 100).toFixed(2)}%;height:${(44 / 124 * 100).toFixed(2)}%"></div></div>`),
+      return this.slot(`TRK${t.n}`, 'M411', `Transcription · TRK ${t.n}`, face,
         {
           in: inTitle,
           inBand: this.band('lb-band-in', `in${t.n}`, nIn, (c) => !t.ch || t.ch === c + 1, (c) => `CH ${c + 1}${t.ch === c + 1 ? ' (recorded)' : !t.ch ? ' (in the sum)' : ''}: click to record it`),
@@ -222,15 +130,7 @@ export class SprocketsView {
           outBand: this.band('lb-band-out', `out${t.n}`, 1, () => true, () => `TRK ${t.n} out`),
         });
     }).join('');
-    const files = s.files.slice(0, 4).map((f) => `<li class="${f.open ? 'lb-open' : ''}" title="${esc(`${f.path} · ${f.tracks} tracks · ${f.seconds} s`)}">${esc(base(f.path).replace(/\.wav$/, ''))}</li>`).join('');
-    const face = panelHtml({ id: 'TRANSPORT' }, TRANSPORT_PANEL, { fps: Math.max(0, FPS.indexOf(s.fps)), in: !!s.in, out: !!s.out, capture: s.capture })
-      .replace(/<\/div>$/, [
-        over('lb-tc', 4, 124, 77.28, 108, `<span data-lb-tc>${dotMatrix('--:--:--:--')}</span>`, 'title="the time of day, this machine\'s clock kept by NTP"'),
-        over('lb-field', 18, 85.5, 77.28, 78.5, `<input type="text" class="lb-tcin" data-lb-tcin="in" value="${esc(s.in)}" placeholder="--:--:--:--" spellcheck="false" aria-label="IN timecode"${sprockets.online ? '' : ' disabled'}>`),
-        over('lb-field', 18, 69.5, 77.28, 62.5, `<input type="text" class="lb-tcin" data-lb-tcin="out" value="${esc(s.out)}" placeholder="--:--:--:--" spellcheck="false" aria-label="OUT timecode"${sprockets.online ? '' : ' disabled'}>`),
-        over('lb-cut', 34, 50, 77.28, 30, '<b>NEXT CUT</b><span data-lb-cut>--:--</span><small data-lb-free></small><i class="lb-burns" title="the cue marks: motor at 8 s, changeover at 1 s"><i data-lb-burn="8"></i><i data-lb-burn="1"></i></i>'),
-        over('lb-files', 4, 17, 77.28, 2, `<ol>${s.error ? `<li class="lb-err" title="${esc(s.error)}">${esc(s.error)}</li>` : ''}${on ? '' : '<li class="lb-err">needs the Ward-Beck Audio Tap</li>'}${files}</ol>`),
-      ].join('') + '</div>');
+    const face = transportFace(s, on);
     const transport = this.slot('TRANSPORT', 'SPROCKETS', 'Timecode · Capture', face, {
       out: `OUTPUT: the files, in ${s.folder || 'the folder'} (click to choose)`,
       outBand: this.band('lb-band-out', 'out', s.tracks.length, (c) => !!s.tracks[c]?.arm, (c) => `TRK ${c + 1}${s.tracks[c]?.arm ? ' (armed)' : ''}`),
@@ -419,65 +319,6 @@ export class SprocketsView {
     this.turn(k.el, toT(GAIN, k.tr.gain_db) + (e.deltaY < 0 ? 0.03 : -0.03));
   }
 
-  /** What the RECORD head laid on the film: per lane, (perforation, level) as the film ran past it. */
-  private flux: Array<Array<[number, number]>> = [];
-  /** Where the stock was chopped (user, 2026-12-04: "WHEN record is hit the stock gets chopped and the recording to
-   *  disk begins"): the perforation at the RECORD head, and whether the take began (or ended) there. */
-  private splices: Array<[number, boolean]> = [];
-  private rolled: boolean | null = null;
-  /** The cue marks before each cut (user, 2026-12-04: "cigarette burns in the count down"), as on a reel's end: the
-   *  motor cue 8 s before, the changeover cue 1 s before, each four frames burnt in the top right corner. The
-   *  perforation each began at the RECORD head. */
-  private burns: number[] = [];
-  private spHtml: string | null = null;
-  private lastLeft: number | null = null;
-  /** Each frame: the film's motion, the levels laid on it at the RECORD head, carried right to the PLAY head (user's
-   *  "Sprocketed Magnetic Film" drawing: blank film left of the RECORD head, the flux right of it). */
-  private paintTrace(el: HTMLElement, perfs: number, on: boolean): void {
-    const f = sprockets.s.film;
-    paintFilm(el, f, perfs, on);
-    if (!f) return;
-    const n = f.tracks, span = (900 - RECORD_X) / PERF_PX + 2;
-    // a film that ran back (a new TAP, a restart) starts clean
-    const last = this.flux[0]?.[this.flux[0].length - 1]?.[0];
-    if (this.flux.length !== n || (last != null && perfs < last)) { this.flux = Array.from({ length: n }, () => []); this.splices = []; }
-    // RECORD hit: the stock chopped at the RECORD head, the take to disk from there; let go: chopped again
-    const roll = on && sprockets.s.state === 'roll';
-    if (this.rolled !== null && roll !== this.rolled) this.splices.push([perfs, roll]);
-    this.rolled = roll;
-    this.splices = this.splices.filter(([p]) => perfs - p <= span);
-    // the countdown to the next cut crossing 8 s and 1 s: a cue burnt at the RECORD head
-    const st = sprockets.s, left = st.chunk_s - ((sprockets.sodNow() / 48000) % st.chunk_s);
-    if (on && this.lastLeft !== null) for (const t of [8, 1]) if (this.lastLeft > t && left <= t) this.burns.push(perfs);
-    this.lastLeft = left;
-    this.burns = this.burns.filter((p) => perfs - p <= span + 4 * f.perfs_per_frame);
-    el.classList.toggle('rolling', roll);
-    const sp = el.querySelector('[data-film-splices]');
-    const by = laneOf(n, 0).y + 7;
-    // (written only when there is something new: no splice and no burn on the film, nothing is written)
-    const spHtml = this.splices.map(([p, start]) => spliceSvg(RECORD_X + (perfs - p) * PERF_PX, start)).join('')
-      // four frames each, a burn in every frame's corner (the frame's last perforation), as far as the film has run
-      + this.burns.flatMap((p) => [0, 1, 2, 3].map((k) => p + (k + 1) * f.perfs_per_frame - 1).filter((q) => q <= perfs)
-        .map((q) => burnSvg(RECORD_X + (perfs - q) * PERF_PX, by))).join('');
-    if (sp && spHtml !== this.spHtml) { this.spHtml = spHtml; sp.innerHTML = spHtml; }
-    el.querySelectorAll<SVGPathElement>('[data-film-trace]').forEach((p) => {
-      const i = +p.dataset.filmTrace!, run = this.flux[i]!;
-      const db = on ? f.in[i] ?? -120 : -120;
-      const a = Math.max(0, Math.min(1, (db + 60) / 60));
-      if (!run.length || perfs - run[run.length - 1]![0] > 0.25) run.push([perfs, a]);
-      while (run.length && perfs - run[0]![0] > span) run.shift();
-      const { y, h } = laneOf(n, i), mid = y + h / 2, amp = (h / 2) * 0.85;
-      // the flux: an envelope round the lane's centre line, at the RECORD head now, further right the older
-      let up = '', down = '';
-      for (let k = run.length - 1; k >= 0; k--) {
-        const [pp, v] = run[k]!, x = (RECORD_X + (perfs - pp) * PERF_PX).toFixed(1);
-        up += `${up ? 'L' : 'M'}${x} ${(mid - v * amp).toFixed(1)}`;
-        down = `L${x} ${(mid + v * amp).toFixed(1)}` + down;
-      }
-      p.setAttribute('d', up ? `${up}${down}Z` : '');
-    });
-  }
-
   /** Each frame the tab shows: the timecode, the lamps, the bars, the countdown. */
   private paint(): void {
     const s = sprockets.s, on = sprockets.online;
@@ -501,7 +342,7 @@ export class SprocketsView {
     });
     this.meters?.render(on ? { peak: s.tracks.map((t) => t.dbfs), rms: s.tracks.map((t) => t.rms) } : null);
     const filmEl = this.el.querySelector<HTMLElement>('.film-face');
-    if (filmEl) this.paintTrace(filmEl, sprockets.perfsNow(), on);
+    if (filmEl) this.trace.paint(filmEl, sprockets.perfsNow(), on);
     // the tiny meters: -60 … 0 dBFS
     const h = (db: number | undefined) => `${Math.max(0, Math.min(100, (((on ? db : -120) ?? -120) + 60) / 60 * 100)).toFixed(0)}%`;
     this.el.querySelectorAll<HTMLElement>('[data-lb-band]').forEach((band) => {
@@ -542,36 +383,4 @@ export class SprocketsView {
     }
     return null;
   }
-}
-
-/**
- * Where the recordings go, asked before the first capture (user, 2026-12-04: "where are the recordings going? … i was
- * never asked where to record"): a prompt on the page with the folder the TAP would use, changed or kept. Kept, it is
- * not asked again for that folder in this browser (ASKED_KEY); a folder per day goes in it.
- */
-const ASKED_KEY = 'xtm.sprockets.folder';
-function askFolder(now: string, go: (folder: string) => void): void {
-  try { if (now && localStorage.getItem(ASKED_KEY) === now) return go(now); } catch {}
-  const back = document.createElement('div');
-  back.className = 'lb-ask-back';
-  back.innerHTML = `<form class="lb-ask" role="dialog" aria-label="Where to record">
-      <b>RECORD TO</b>
-      <p>SPROCKETS writes a Broadcast WAVE every 10 minutes, in a folder per day inside this folder, on the machine running the TAP.</p>
-      <input type="text" name="folder" spellcheck="false" aria-label="Folder" value="${esc(now)}">
-      <div><button type="button" class="wbs-key" data-ask="no">CANCEL</button><button type="submit" class="wbs-key active">RECORD HERE</button></div>
-    </form>`;
-  const close = () => back.remove();
-  const inp = back.querySelector<HTMLInputElement>('input')!;
-  back.querySelector('form')!.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const f = inp.value.trim() || now;
-    try { localStorage.setItem(ASKED_KEY, f); } catch {}
-    close();
-    go(f);
-  });
-  back.addEventListener('click', (e) => { if (e.target === back || (e.target as HTMLElement).closest('[data-ask="no"]')) close(); });
-  back.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); e.stopPropagation(); });
-  document.body.appendChild(back);
-  inp.focus();
-  inp.select();
 }

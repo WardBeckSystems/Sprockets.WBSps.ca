@@ -18,7 +18,7 @@
  */
 
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
-import type { Sprockets } from './sprockets';
+import { sprockets, type Sprockets } from './sprockets';
 import { putAttr, putVar } from '../../src/modules/visible-loop';
 
 export interface Film {
@@ -254,4 +254,66 @@ export function paintFilm(el: HTMLElement, f: Film | undefined, perfs: number, o
   const ft = `${Math.floor(fr / fpf)}+${String(Math.floor(fr % fpf)).padStart(2, '0')}`;
   const feet = el.querySelector<HTMLElement>('[data-film-scr="feet"]');
   if (feet && feet.dataset.shown !== ft) { feet.dataset.shown = ft; feet.innerHTML = dm(ft, 8); }
+}
+
+/** The FILM's trace, kept frame to frame: the flux laid at the RECORD head, the splices and the cue burns. */
+export class FilmTrace {
+  /** What the RECORD head laid on the film: per lane, (perforation, level) as the film ran past it. */
+  private flux: Array<Array<[number, number]>> = [];
+  /** Where the stock was chopped (user, 2026-12-04: "WHEN record is hit the stock gets chopped and the recording to
+   *  disk begins"): the perforation at the RECORD head, and whether the take began (or ended) there. */
+  private splices: Array<[number, boolean]> = [];
+  private rolled: boolean | null = null;
+  /** The cue marks before each cut (user, 2026-12-04: "cigarette burns in the count down"), as on a reel's end: the
+   *  motor cue 8 s before, the changeover cue 1 s before, each four frames burnt in the top right corner. The
+   *  perforation each began at the RECORD head. */
+  private burns: number[] = [];
+  spHtml: string | null = null;
+  private lastLeft: number | null = null;
+  /** Each frame: the film's motion, the levels laid on it at the RECORD head, carried right to the PLAY head (user's
+   *  "Sprocketed Magnetic Film" drawing: blank film left of the RECORD head, the flux right of it). */
+  paint(el: HTMLElement, perfs: number, on: boolean): void {
+    const f = sprockets.s.film;
+    paintFilm(el, f, perfs, on);
+    if (!f) return;
+    const n = f.tracks, span = (900 - RECORD_X) / PERF_PX + 2;
+    // a film that ran back (a new TAP, a restart) starts clean
+    const last = this.flux[0]?.[this.flux[0].length - 1]?.[0];
+    if (this.flux.length !== n || (last != null && perfs < last)) { this.flux = Array.from({ length: n }, () => []); this.splices = []; }
+    // RECORD hit: the stock chopped at the RECORD head, the take to disk from there; let go: chopped again
+    const roll = on && sprockets.s.state === 'roll';
+    if (this.rolled !== null && roll !== this.rolled) this.splices.push([perfs, roll]);
+    this.rolled = roll;
+    this.splices = this.splices.filter(([p]) => perfs - p <= span);
+    // the countdown to the next cut crossing 8 s and 1 s: a cue burnt at the RECORD head
+    const st = sprockets.s, left = st.chunk_s - ((sprockets.sodNow() / 48000) % st.chunk_s);
+    if (on && this.lastLeft !== null) for (const t of [8, 1]) if (this.lastLeft > t && left <= t) this.burns.push(perfs);
+    this.lastLeft = left;
+    this.burns = this.burns.filter((p) => perfs - p <= span + 4 * f.perfs_per_frame);
+    el.classList.toggle('rolling', roll);
+    const sp = el.querySelector('[data-film-splices]');
+    const by = laneOf(n, 0).y + 7;
+    // (written only when there is something new: no splice and no burn on the film, nothing is written)
+    const spHtml = this.splices.map(([p, start]) => spliceSvg(RECORD_X + (perfs - p) * PERF_PX, start)).join('')
+      // four frames each, a burn in every frame's corner (the frame's last perforation), as far as the film has run
+      + this.burns.flatMap((p) => [0, 1, 2, 3].map((k) => p + (k + 1) * f.perfs_per_frame - 1).filter((q) => q <= perfs)
+        .map((q) => burnSvg(RECORD_X + (perfs - q) * PERF_PX, by))).join('');
+    if (sp && spHtml !== this.spHtml) { this.spHtml = spHtml; sp.innerHTML = spHtml; }
+    el.querySelectorAll<SVGPathElement>('[data-film-trace]').forEach((p) => {
+      const i = +p.dataset.filmTrace!, run = this.flux[i]!;
+      const db = on ? f.in[i] ?? -120 : -120;
+      const a = Math.max(0, Math.min(1, (db + 60) / 60));
+      if (!run.length || perfs - run[run.length - 1]![0] > 0.25) run.push([perfs, a]);
+      while (run.length && perfs - run[0]![0] > span) run.shift();
+      const { y, h } = laneOf(n, i), mid = y + h / 2, amp = (h / 2) * 0.85;
+      // the flux: an envelope round the lane's centre line, at the RECORD head now, further right the older
+      let up = '', down = '';
+      for (let k = run.length - 1; k >= 0; k--) {
+        const [pp, v] = run[k]!, x = (RECORD_X + (perfs - pp) * PERF_PX).toFixed(1);
+        up += `${up ? 'L' : 'M'}${x} ${(mid - v * amp).toFixed(1)}`;
+        down = `L${x} ${(mid + v * amp).toFixed(1)}` + down;
+      }
+      p.setAttribute('d', up ? `${up}${down}Z` : '');
+    });
+  }
 }

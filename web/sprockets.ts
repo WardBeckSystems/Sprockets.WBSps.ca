@@ -12,7 +12,7 @@ const DAEMON = 'http://localhost:8467';
 export const RATE = 48000;
 
 export interface Track { n: number; flow: string; label: string; ch: number; gain_db: number; lo_db: number; hi_db: number; gap_db: number; scratch: boolean; arm: boolean; dbfs: number; rms: number; inputs: number[] }
-import type { Film } from './film';
+import type { Film } from './FILM';
 
 export interface LbFile { path: string; tc: string; tracks: number; seconds: number; open: boolean }
 export interface Sprockets {
