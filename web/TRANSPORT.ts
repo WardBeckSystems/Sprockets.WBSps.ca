@@ -9,14 +9,15 @@ import { sprockets, type Sprockets } from './sprockets';
 
 /** The transport, two modules wide: the timecode is drawn over the panel (lb-tc), the rest are panel parts. */
 const W2 = 81.28;
-export const FPS = ['24', '25', '29.97', '30'];
+/** the timecode rates, 100 the default (user, 2026-12-06: "a TC for UTC for the speed this runs at. Default 100") */
+export const FPS = ['24', '25', '29.97', '30', '100'];
 const TRANSPORT_PANEL: Panel = {
   w: W2, top: 128, bottom: 4,
   items: [
     { kind: 'led', label: 'LOCK: NTP synchronized', at: [10, 100], colour: 'green', meter: 'lock' }, { kind: 'text', at: [10, 95], s: 'LOCK', size: 2.1 },
     ...FPS.flatMap((f, i): PanelItem[] => [
-      { kind: 'push', key: 'fps', label: `${f} fps`, at: [28 + i * 14, 100], d: 6.5, colour: 'black', value: i },
-      { kind: 'text', at: [28 + i * 14, 95], s: f, size: 2.1 },
+      { kind: 'push', key: 'fps', label: `${f} fps`, at: [25 + i * 12.5, 100], d: 6.5, colour: 'black', value: i },
+      { kind: 'text', at: [25 + i * 12.5, 95], s: f, size: 2.1 },
     ]),
     { kind: 'push', key: 'in', label: 'IN: mark the timecode now (again: clear)', at: [10, 82], d: 8, colour: 'white' }, { kind: 'text', at: [10, 76.5], s: 'IN', size: 2.2 },
     { kind: 'push', key: 'out', label: 'OUT: mark the timecode now (again: clear)', at: [10, 66], d: 8, colour: 'white' }, { kind: 'text', at: [10, 60.5], s: 'OUT', size: 2.2 },
@@ -38,7 +39,7 @@ export function transportFace(s: Sprockets, on: boolean): string {
   const files = s.files.slice(0, 4).map((f) => `<li class="${f.open ? 'lb-open' : ''}" title="${esc(`${f.path} · ${f.tracks} tracks · ${f.seconds} s`)}">${esc(base(f.path).replace(/\.wav$/, ''))}</li>`).join('');
   const face = panelHtml({ id: 'TRANSPORT' }, TRANSPORT_PANEL, { fps: Math.max(0, FPS.indexOf(s.fps)), in: !!s.in, out: !!s.out, capture: s.capture })
     .replace(/<\/div>$/, [
-      over('lb-tc', 4, 124, 77.28, 108, `<span data-lb-tc>${dotMatrix('--:--:--:--')}</span>`, 'title="the time of day, this machine\'s clock kept by NTP"'),
+      over('lb-tc', 4, 124, 77.28, 108, `<span data-lb-tc>${dotMatrix('--:--:--:--')}</span>`, 'title="UTC as timecode at the rate below: this machine\'s clock kept by NTP"'),
       over('lb-field', 18, 85.5, 77.28, 78.5, `<input type="text" class="lb-tcin" data-lb-tcin="in" value="${esc(s.in)}" placeholder="--:--:--:--" spellcheck="false" aria-label="IN timecode"${sprockets.online ? '' : ' disabled'}>`),
       over('lb-field', 18, 69.5, 77.28, 62.5, `<input type="text" class="lb-tcin" data-lb-tcin="out" value="${esc(s.out)}" placeholder="--:--:--:--" spellcheck="false" aria-label="OUT timecode"${sprockets.online ? '' : ' disabled'}>`),
       // the BIN (user, 2026-12-06: "the path and a selector to the path"): the folder on a red screen, a click picks

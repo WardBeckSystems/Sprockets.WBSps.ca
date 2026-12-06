@@ -32,7 +32,7 @@ export interface Sprockets {
 export const TRACKS = 8;
 const blank = (): Sprockets => ({
   tracks: Array.from({ length: TRACKS }, (_, i) => ({ n: i + 1, flow: '', label: '', ch: 0, gain_db: 0, lo_db: 0, hi_db: 0, gap_db: 0, scratch: false, arm: false, dbfs: -120, rms: -120, inputs: [] })),
-  capture: false, state: 'off', in: '', out: '', fps: '29.97', fps_choices: ['24', '25', '29.97', '30'],
+  capture: false, state: 'off', in: '', out: '', fps: '100', fps_choices: ['24', '25', '29.97', '30', '100'],
   tc: '', sod: 0, next_cut_s: 600, chunk_s: 600, overlap_s: 1, lock: false, ntp_offset: '',
   folder: '', free_bytes: null, free_hours: null, files: [], flow: 'wbs-sprockets', error: '',
   film: FILM0(),
@@ -54,11 +54,11 @@ export function tcLabel(sod: number, fps: string): string {
     fr += 18 * d + (md < 2 ? 0 : 2 * Math.floor((md - 2) / 1798));
     [h, m, s, f] = [Math.floor(fr / 108000), Math.floor(fr / 1800) % 60, Math.floor(fr / 30) % 60, fr % 30];
   } else {
-    const n = fps === '24' ? 24 : fps === '25' ? 25 : 30;
+    const n = fps === '24' ? 24 : fps === '25' ? 25 : fps === '100' ? 100 : 30;
     const fr = Math.floor((sod * n) / RATE);
     [h, m, s, f] = [Math.floor(fr / (3600 * n)), Math.floor(fr / (60 * n)) % 60, Math.floor(fr / n) % 60, fr % n];
   }
-  return `${p(h % 24)}:${p(m)}:${p(s)}${fps === '29.97' ? ';' : ':'}${p(f)}`;
+  return `${p(h % 24)}:${p(m)}:${p(s)}${fps === '29.97' ? ';' : fps === '100' ? '.' : ':'}${p(f)}`;
 }
 
 class SprocketsClient {
@@ -94,7 +94,7 @@ class SprocketsClient {
 
   /** samples since midnight now, run on from the last poll (no TAP: this computer's clock) */
   sodNow(): number {
-    if (!this.online) { const d = new Date(); return ((d.getTime() - new Date(d).setHours(0, 0, 0, 0)) / 1000) * RATE; }
+    if (!this.online) return ((Date.now() / 1000) % 86400) * RATE; // UTC, as the TAP keeps it
     return (this.s.sod + Math.max(0, Math.min(1, (performance.now() - this.at) / 1000)) * RATE) % (86400 * RATE);
   }
 
