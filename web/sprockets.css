@@ -152,3 +152,6 @@
 .lb-mod .lb-heads-row { flex: 1 1 0; min-height: 0; display: flex; flex-wrap: nowrap; justify-content: center; gap: 2px; }
 .lb-mod .lb-heads-row .p22m-pair { flex: 1 1 0; min-width: 0; height: 100%; display: flex; justify-content: center; }
 .lb-mod .lb-heads-row .p22m-pair svg { width: 100%; height: 100%; }
+/* the tape at each M411's foot (the XTM's masking-tape.css): under REC, the width of the face */
+.lb-tape-at { position: absolute; transform: translate(-50%, -50%); }
+.lb-tape { width: 100%; height: calc(var(--u) * 5); font-size: calc(var(--u) * 3.2); line-height: 1; }

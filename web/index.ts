@@ -25,7 +25,8 @@ import { Pod22Rack8 } from '../../src/views/pod22-micro';
 import { sprockets, tcLabel, type Track } from './sprockets';
 import { FilmTrace, filmFace, PERF_PX, RECORD_X } from './FILM';
 import { esc, flowList, dB, dotMatrix, mmss } from './kit';
-import { m411Face, GAIN, TRIMS, TRIM_DB, GAP_DB, trimAngle, type TrimKey } from './M411';
+import { editTape, tapeBusy } from '../../src/modules/masking-tape';
+import { m411Face, tapes, GAIN, TRIMS, TRIM_DB, GAP_DB, trimAngle, type TrimKey } from './M411';
 import { transportFace, askFolder, FPS, OTHER } from './TRANSPORT';
 
 export { TRIM_DB, GAP_DB };
@@ -117,6 +118,7 @@ export class SprocketsView {
   }
 
   private render(): void {
+    if (tapeBusy(this.el)) return;
     if (this.dragging) return; // the knob in the hand, the field being typed in keep their elements
     this.trace.spHtml = null; // a new film face: its splices written again
     const s = sprockets.s;
@@ -178,6 +180,8 @@ export class SprocketsView {
 
   private click(e: Event): void {
     const el = e.target as HTMLElement;
+    const tp = el.closest<HTMLElement>('.lb-tape[data-mtape]');
+    if (tp) { e.stopPropagation(); editTape(tp, tapes, () => this.render(), 10); return; }
     const sc = el.closest<HTMLElement>('[data-lb-sel]');
     if (sc) {
       const m = { mod: sc.dataset.lbMod!, k: sc.dataset.lbSel as 'in' | 'out' };

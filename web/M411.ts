@@ -4,6 +4,11 @@
 
 import { panelHtml, type Panel, type PanelKnob } from '../../src/modules/insert-rack';
 import { esc, dB, base, dotMatrix, keyRow } from './kit';
+import { maskingTape, tapeStore } from '../../src/modules/masking-tape';
+
+/** a piece of masking tape at each dubber's foot (user, 2026-12-07: "masking tape at the bottom", "for each mag
+ *  dubber"): written, coloured or drawn on (the XTM's src/modules/masking-tape.ts) */
+export const tapes = tapeStore('xtm.sprockets');
 import type { Track, LbFile } from './sprockets';
 
 /** A file's name for an eight-character screen: its clock, HH-MM-SS (the date is its folder). */
@@ -20,7 +25,7 @@ const M411_PANEL: Panel = {
     ...keyRow('arm', 'ARM', 111, 'red', 'arm', 'red'),
     GAIN, { kind: 'text', at: [20.3, 82.5], s: 'GAIN', size: 2.2 },
     ...keyRow('scratch', 'SCRATCH', 72, 'black', 'scratch', 'amber'),
-    { kind: 'led', label: 'recording', at: [20.3, 12], colour: 'red', meter: 'rec' }, { kind: 'text', at: [20.3, 7], s: 'REC', size: 2.1 },
+    { kind: 'led', label: 'recording', at: [20.3, 17], colour: 'red', meter: 'rec' }, { kind: 'text', at: [20.3, 12.5], s: 'REC', size: 2.1 },
   ],
 };
 
@@ -48,6 +53,7 @@ export function m411Face(t: Track, on: boolean, openFile: LbFile | undefined): {
   const inTitle = `INPUT: ${on ? (t.flow ? `${t.label || t.flow}, ${t.ch ? `channel ${t.ch}` : 'the mono sum'}` : 'none') : 'start the Ward-Beck Audio Tap'} (click to choose)`;
   const face = panelHtml({ id: `TRK${t.n}` }, M411_PANEL, { arm: t.arm, gain_db: t.gain_db, scratch: t.scratch })
       .replace(/<\/div>$/, TRIMS.map(([k, label], j) => trimHtml(t, k, label, 58 - j * 13)).join('') + `<div class="lb-screen" style="left:6%;width:88%;top:${((128 - 126.5) / 124 * 100).toFixed(2)}%;height:${(7 / 124 * 100).toFixed(2)}%" title="${esc(t.arm && openFile ? `${openFile.path} · ${inTitle}` : inTitle)}">${dotMatrix(name, 8)}</div>`
+        + `<div class="ir-p lb-tape-at" style="left:50%;top:${((128 - 6.5) / 124 * 100).toFixed(2)}%;width:80%">${maskingTape(tapes, `TRK${t.n}`, '', { cls: 'lb-tape' })}</div>`
         + `<div class="lb-bar" data-meter-ch="${t.n - 1}" style="left:9%;width:26%;top:${((128 - 64) / 124 * 100).toFixed(2)}%;height:${(44 / 124 * 100).toFixed(2)}%"></div></div>`);
   return { face, inTitle };
 }
