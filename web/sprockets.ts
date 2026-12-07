@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved. */
+/*! Copyright (c) 2016 Tony Kuzub. All rights reserved. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). Distribution and reuse, in part or in any form, is strictly frowned upon; usage and permissions: 1@like.audio */
 /**
  * The SPROCKETS engine, run by the Ward-Beck Audio Tap (apps/inserts sprockets.rs, /api/sprockets): eight M411
  * tracks, the time of day as timecode, capture to Broadcast WAVE files cut every ten minutes with one second over.
