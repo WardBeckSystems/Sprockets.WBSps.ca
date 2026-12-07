@@ -181,7 +181,7 @@ export class SprocketsView {
   private click(e: Event): void {
     const el = e.target as HTMLElement;
     const tp = el.closest<HTMLElement>('.lb-tape[data-mtape]');
-    if (tp) { e.stopPropagation(); editTape(tp, tapes, () => this.render(), 10); return; }
+    if (tp) { e.stopPropagation(); editTape(tp, tapes, () => this.render(), 16); return; }
     const sc = el.closest<HTMLElement>('[data-lb-sel]');
     if (sc) {
       const m = { mod: sc.dataset.lbMod!, k: sc.dataset.lbSel as 'in' | 'out' };

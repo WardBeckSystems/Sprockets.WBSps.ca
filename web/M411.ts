@@ -53,7 +53,7 @@ export function m411Face(t: Track, on: boolean, openFile: LbFile | undefined): {
   const inTitle = `INPUT: ${on ? (t.flow ? `${t.label || t.flow}, ${t.ch ? `channel ${t.ch}` : 'the mono sum'}` : 'none') : 'start the Ward-Beck Audio Tap'} (click to choose)`;
   const face = panelHtml({ id: `TRK${t.n}` }, M411_PANEL, { arm: t.arm, gain_db: t.gain_db, scratch: t.scratch })
       .replace(/<\/div>$/, TRIMS.map(([k, label], j) => trimHtml(t, k, label, 58 - j * 13)).join('') + `<div class="lb-screen" style="left:6%;width:88%;top:${((128 - 126.5) / 124 * 100).toFixed(2)}%;height:${(7 / 124 * 100).toFixed(2)}%" title="${esc(t.arm && openFile ? `${openFile.path} · ${inTitle}` : inTitle)}">${dotMatrix(name, 8)}</div>`
-        + `<div class="ir-p lb-tape-at" style="left:50%;top:${((128 - 6.5) / 124 * 100).toFixed(2)}%;width:80%">${maskingTape(tapes, `TRK${t.n}`, '', { cls: 'lb-tape' })}</div>`
+        + `<div class="ir-p lb-tape-at" style="left:50%;top:${((128 - 8.5) / 124 * 100).toFixed(2)}%;width:92%">${maskingTape(tapes, `TRK${t.n}`, '', { cls: 'lb-tape' })}</div>`
         + `<div class="lb-bar" data-meter-ch="${t.n - 1}" style="left:9%;width:26%;top:${((128 - 64) / 124 * 100).toFixed(2)}%;height:${(44 / 124 * 100).toFixed(2)}%"></div></div>`);
   return { face, inTitle };
 }
