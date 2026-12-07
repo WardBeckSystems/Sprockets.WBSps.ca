@@ -33,6 +33,9 @@ export { TRIM_DB, GAP_DB };
 export class SprocketsView {
   private dragging = false;
   private meters: Pod22Rack8 | null = null;
+  /** the HEADS module's two rows: the RECORD head's tracks, the PLAY head's */
+  private heads: [Pod22Rack8, Pod22Rack8] | null = null;
+  private headsFit = false;
   private trace = new FilmTrace();
   /** the screw whose menu is open */
   private menu: { mod: string; k: 'in' | 'out' } | null = null;
@@ -139,15 +142,22 @@ export class SprocketsView {
     const f = s.film;
     const film = this.slot('FILM', 'SPROCKETS', 'Recorder · Player', filmFace(s, on), {
       in: `INPUT: ${f?.input ? `${f.input_label || f.input}, channel n to track n` : 'each M411 its own'} (click to choose one flow for all)`,
-      inBand: this.band('lb-band-in', 'film-in', s.tracks.length, () => true, (c) => `TRK ${c + 1} at the RECORD head`),
       out: `OUTPUT: the PLAY head, ${f?.out_flow ?? 'wbs-sprockets-play'} (${s.tracks.length} channels)`,
-      outBand: this.band('lb-band-out', 'film-out', s.tracks.length, () => true, (c) => `TRK ${c + 1} at the PLAY head`),
-    }, 7); // seven wide (user, 2026-12-04: "one more module wide"; 2026-12-05: "make the tape heads 2 more module wide")
+      outBand: '',
+    }, 7);
+    // the heads' meters on a module of their own beside the transport, a row each (user, 2026-12-06: "the output
+    // meters of the sprockets should be on a module beside the sprocket driver transport … double row")
+    const heads = this.slot('HEADS', 'SPROCKETS', 'Record · Play', `<div class="lb-heads">
+        <b>RECORD</b><div class="lb-heads-row" data-lb-heads="rec" title="each track at the RECORD head"></div>
+        <b>PLAY</b><div class="lb-heads-row" data-lb-heads="play" title="each track at the PLAY head: ${esc(f?.out_flow ?? 'wbs-sprockets-play')}"></div></div>`, { outBand: '', out: `OUTPUT: the PLAY head, ${f?.out_flow ?? 'wbs-sprockets-play'}` }); // seven wide (user, 2026-12-04: "one more module wide"; 2026-12-05: "make the tape heads 2 more module wide")
     // two tabs (user, 2026-12-04: "this should be 8 wide second page … Mag Writer"): the machine and its transport,
     // then the eight M411s together on MAG WRITER (rack-ratio.ts: data-rack-break starts a bay on a tab of its own)
     this.el.dataset.rackPageNames = 'SPROCKETS|MAG WRITER';
-    this.el.innerHTML = `<div class="wbs-bay ir-bay lb-bay">${film}${transport}</div><div class="wbs-bay ir-bay lb-bay lb-bay-tracks" data-rack-break="page">${tracks}</div>`;
+    this.el.innerHTML = `<div class="wbs-bay ir-bay lb-bay">${film}${transport}${heads}</div><div class="wbs-bay ir-bay lb-bay lb-bay-tracks" data-rack-break="page">${tracks}</div>`;
     this.meters = new Pod22Rack8(this.el.querySelector('.lb-bay-tracks')!);
+    const row = (k: string) => new Pod22Rack8(this.el.querySelector<HTMLElement>(`[data-lb-heads="${k}"]`)!, Math.max(2, s.tracks.length));
+    this.heads = [row('rec'), row('play')];
+    this.headsFit = false;
     this.el.querySelectorAll('.lb-bar svg').forEach((v) => v.setAttribute('preserveAspectRatio', 'none'));
   }
 
@@ -345,13 +355,22 @@ export class SprocketsView {
       m.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((e) => e.classList.toggle('lit', on && !!l[e.dataset.irLamp!]));
     });
     this.meters?.render(on ? { peak: s.tracks.map((t) => t.dbfs), rms: s.tracks.map((t) => t.rms) } : null);
+    const fin = s.film?.in ?? [], fout = s.film?.out ?? [];
+    this.heads?.[0].render(on ? { peak: fin, rms: fin } : null);
+    this.heads?.[1].render(on ? { peak: fout, rms: fout } : null);
+    // the bars drawn on their first frame: stretched once to fill their row
+    if (this.heads && !this.headsFit) {
+      const v = this.el.querySelectorAll('.lb-heads-row svg');
+      v.forEach((x) => x.setAttribute('preserveAspectRatio', 'none'));
+      this.headsFit = v.length > 0;
+    }
     const filmEl = this.el.querySelector<HTMLElement>('.film-face');
     if (filmEl) this.trace.paint(filmEl, sprockets.perfsNow(), on);
     // the tiny meters: -60 … 0 dBFS
     const h = (db: number | undefined) => `${Math.max(0, Math.min(100, (((on ? db : -120) ?? -120) + 60) / 60 * 100)).toFixed(0)}%`;
     this.el.querySelectorAll<HTMLElement>('[data-lb-band]').forEach((band) => {
       const k = band.dataset.lbBand!, n = +(k.match(/\d+$/)?.[0] ?? 0);
-      const lv = k === 'film-in' ? s.film?.in ?? [] : k === 'film-out' ? s.film?.out ?? [] : k.startsWith('in') ? s.tracks[n - 1]?.inputs ?? [] : k === 'out' ? s.tracks.map((t) => t.dbfs) : [s.tracks[n - 1]?.dbfs ?? -120];
+      const lv = k.startsWith('in') ? s.tracks[n - 1]?.inputs ?? [] : k === 'out' ? s.tracks.map((t) => t.dbfs) : [s.tracks[n - 1]?.dbfs ?? -120];
       band.querySelectorAll<HTMLElement>('b').forEach((b, c) => putVar(b, '--h', h(lv[c])));
     });
   }
