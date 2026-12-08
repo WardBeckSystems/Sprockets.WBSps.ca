@@ -26,14 +26,13 @@ import { sprockets, tcLabel, type Track } from './sprockets';
 import { FilmTrace, filmFace, PERF_PX, RECORD_X } from './FILM';
 import { esc, flowList, dB, dotMatrix, mmss } from './kit';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
-import { m411Face, tapes, GAIN, TRIMS, TRIM_DB, GAP_DB, trimAngle, type TrimKey } from './M411';
+import { m411Face, tapes, GAIN } from './M411';
+import { moveDial } from '../../src/modules/square-vu';
 import { transportFace, askFolder, FPS, OTHER } from './TRANSPORT';
 
-export { TRIM_DB, GAP_DB };
 
 export class SprocketsView {
   private dragging = false;
-  private meters: Pod22Rack8 | null = null;
   /** the HEADS module's two rows: the RECORD head's tracks, the PLAY head's */
   private heads: [Pod22Rack8, Pod22Rack8] | null = null;
   private headsFit = false;
@@ -60,9 +59,7 @@ export class SprocketsView {
     this.el.addEventListener('pointerdown', (e) => this.drag(e));
     this.el.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
     this.el.addEventListener('dblclick', (e) => {
-      const tr = this.trimOf(e);
-      if (tr) this.setTrim(tr.el, tr.n, tr.k, 0);
-      else if (this.playHead(e)) { this.setOffset(0); this.render(); }
+      if (this.playHead(e)) { this.setOffset(0); this.render(); }
     });
     registerApiHover((el) => this.apiOf(el));
     shownFrames(seen, () => this.paint()); // lazy: a frame loop only while on screen
@@ -158,11 +155,9 @@ export class SprocketsView {
     // then the eight M411s together on MAG WRITER (rack-ratio.ts: data-rack-break starts a bay on a tab of its own)
     this.el.dataset.rackPageNames = 'SPROCKETS|MAG WRITER';
     this.el.innerHTML = `<div class="wbs-bay ir-bay lb-bay">${film}${transport}${heads}</div><div class="wbs-bay ir-bay lb-bay lb-bay-tracks" data-rack-break="page">${tracks}</div>`;
-    this.meters = new Pod22Rack8(this.el.querySelector('.lb-bay-tracks')!);
     const row = (k: string) => new Pod22Rack8(this.el.querySelector<HTMLElement>(`[data-lb-heads="${k}"]`)!, Math.max(2, s.tracks.length));
     this.heads = [row('rec'), row('play')];
     this.headsFit = false;
-    this.el.querySelectorAll('.lb-bar svg').forEach((v) => v.setAttribute('preserveAspectRatio', 'none'));
   }
 
   private change(e: Event): void {
@@ -236,22 +231,6 @@ export class SprocketsView {
     knob.title = `GAIN ${dB(v)} dB`;
   }
 
-  /** A trim pot under the pointer, its track and value. */
-  private trimOf(e: Event): { el: HTMLElement; n: number; k: TrimKey; v: number } | null {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('.lb-trim');
-    if (!el) return null;
-    const n = +el.dataset.lbN!, k = el.dataset.lbTrim as TrimKey;
-    return { el, n, k, v: sprockets.s.tracks[n - 1]?.[k] ?? 0 };
-  }
-
-  private setTrim(el: HTMLElement, n: number, k: TrimKey, v: number): void {
-    v = Math.max(k === 'gap_db' ? 0 : -TRIM_DB, Math.min(k === 'gap_db' ? GAP_DB : TRIM_DB, Math.round(v * 2) / 2));
-    const t = sprockets.s.tracks[n - 1];
-    if (!t || t[k] === v) return;
-    sprockets.set({ track: { n, [k]: v } });
-    el.querySelector('.lb-trim-rot')?.setAttribute('transform', `rotate(${trimAngle(v, k).toFixed(1)})`);
-    el.title = `${TRIMS.find((x) => x[0] === k)![1]} ${dB(v)} dB`;
-  }
 
   private knobOf(e: Event): { el: HTMLElement; tr: Track } | null {
     const el = (e.target as HTMLElement).closest<HTMLElement>('.ir-knob[data-ir-mod]');
@@ -296,21 +275,6 @@ export class SprocketsView {
       ph.g.addEventListener('pointercancel', up, { once: true });
       return;
     }
-    const tr = sprockets.online ? this.trimOf(e) : null;
-    if (tr) {
-      const y0 = e.clientY;
-      let moved = false;
-      const move = (m: PointerEvent) => {
-        if (!moved && Math.abs(y0 - m.clientY) < 3) return;
-        if (!moved) { moved = true; this.dragging = true; tr.el.setPointerCapture(e.pointerId); }
-        this.setTrim(tr.el, tr.n, tr.k, tr.v + (y0 - m.clientY) / 12);
-      };
-      const up = () => { tr.el.removeEventListener('pointermove', move); if (moved) { this.dragging = false; this.render(); } };
-      tr.el.addEventListener('pointermove', move);
-      tr.el.addEventListener('pointerup', up, { once: true });
-      tr.el.addEventListener('pointercancel', up, { once: true });
-      return;
-    }
     const k = sprockets.online ? this.knobOf(e) : null;
     if (!k) return;
     const y0 = e.clientY, start = toT(GAIN, k.tr.gain_db);
@@ -331,8 +295,6 @@ export class SprocketsView {
 
   private wheel(e: WheelEvent): void {
     if (this.playHead(e) && sprockets.s.film) { e.preventDefault(); this.setOffset(sprockets.s.film.offset_perfs + (e.deltaY < 0 ? 1 : -1)); this.render(); return; }
-    const tr = sprockets.online ? this.trimOf(e) : null;
-    if (tr) { e.preventDefault(); this.setTrim(tr.el, tr.n, tr.k, tr.v + (e.deltaY < 0 ? 0.5 : -0.5)); return; }
     const k = sprockets.online ? this.knobOf(e) : null;
     if (!k) return;
     e.preventDefault();
@@ -360,7 +322,11 @@ export class SprocketsView {
       const l = lamps[m.dataset.lb!] ?? {};
       m.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((e) => e.classList.toggle('lit', on && !!l[e.dataset.irLamp!]));
     });
-    this.meters?.render(on ? { peak: s.tracks.map((t) => t.dbfs), rms: s.tracks.map((t) => t.rms) } : null);
+    // each M411's square VU: the track's RMS, 0 VU = −18 dBFS (the needle's own ballistics, square-vu.ts)
+    for (const t of s.tracks) {
+      const nd = this.el.querySelector(`[data-lb-vu="${t.n}"] .ir-vusq-needle`);
+      if (nd) moveDial(nd, on && typeof t.rms === 'number' && t.rms > -100 ? t.rms + 18 : -60);
+    }
     const fin = s.film?.in ?? [], fout = s.film?.out ?? [];
     this.heads?.[0].render(on ? { peak: fin, rms: fin } : null);
     this.heads?.[1].render(on ? { peak: fout, rms: fout } : null);
@@ -397,10 +363,6 @@ export class SprocketsView {
     if (h.matches('select[data-lb-flow]')) { const n = +h.dataset.lbFlow!; return post('input', s.tracks[n - 1]?.label || 'nothing', 'any MXL flow: GET /api/racks/flows', { track: { n, flow: (h as HTMLSelectElement).value || '<flow id>' } }, `tracks[${n - 1}].flow`); }
     if (h.matches('select[data-lb-ch]')) { const n = +h.dataset.lbCh!; return post('channel', String(s.tracks[n - 1]?.ch ?? 0), '0 (mono sum) | 1 …', { track: { n, ch: s.tracks[n - 1]?.ch ?? 0 } }, `tracks[${n - 1}].ch`); }
     if (h.matches('input[data-lb-tcin]')) { const k = h.dataset.lbTcin!; return post(k.toUpperCase(), (s as any)[k] || 'none', 'HH:MM:SS:FF | ""', { [k]: (s as any)[k] || 'HH:MM:SS:FF' }, k); }
-    if (h.matches('.lb-trim')) {
-      const n = +h.dataset.lbN!, k = h.dataset.lbTrim as TrimKey, t = TRIMS.find((x) => x[0] === k)!;
-      return post(`${t[1]} (${t[2]})`, `${dB(s.tracks[n - 1]?.[k] ?? 0)} dB`, `−${TRIM_DB} … +${TRIM_DB} dB`, { track: { n, [k]: s.tracks[n - 1]?.[k] ?? 0 } }, `tracks[${n - 1}].${k}`);
-    }
     if (h.matches('select[data-lb-bin]')) return post('BIN', s.folder, 'a path ("" = the default): a folder per day in it; the choices in folders', { folder: s.folder }, 'folder');
     const m = h.dataset.irMod, key = h.dataset.irKey;
     if (!m || !key) return null;
