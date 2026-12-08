@@ -37,7 +37,7 @@
 /* the screws pick: the top one the input, the bottom one the output */
 .lb-mod .lb-screw { padding: 0; border: 0; cursor: pointer; border-radius: 50%; background-color: transparent; }
 .lb-mod .lb-screw:hover, .lb-mod .lb-screw[aria-expanded="true"] { box-shadow: 0 0 0 2px #22c55e, 0 0 8px rgba(34, 197, 94, 0.6); }
-.lb-mod .lb-screw-out { position: absolute; left: 50%; bottom: 7px; width: 12px; height: 12px; transform: translateX(-50%); z-index: 2; background: none; }
+.lb-mod .lb-screw-out { position: absolute; left: 50%; bottom: 8px; width: 12px; height: 12px; transform: translateX(-50%); z-index: 2; background: none; }
 /* the tiny meters beside the screws: one per channel, spaced evenly across the panel */
 .lb-mod .lb-band { position: absolute; left: 10px; right: 10px; display: flex; gap: 1px; pointer-events: none; z-index: 1; }
 .lb-mod .lb-band-in { top: 24px; height: 9px; pointer-events: auto; }
