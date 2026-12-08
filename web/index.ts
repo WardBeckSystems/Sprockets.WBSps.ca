@@ -21,7 +21,7 @@ import { installKnobDefs, toT, fromT } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, putText, putVar } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
-import { Pod22Rack8 } from '../../src/views/pod22-micro';
+import { Pod22Rack8 } from '../../POD22.WBSps.ca/web/pod22-micro';
 import { sprockets, tcLabel, type Track } from './sprockets';
 import { FilmTrace, filmFace, PERF_PX, RECORD_X } from './FILM';
 import { esc, flowList, dB, dotMatrix, mmss } from './kit';
