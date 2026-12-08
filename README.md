@@ -15,9 +15,18 @@ iXML track names and timecode rate) in `<folder>/YYYY-MM-DD/YYYY-MM-DD HH-MM-SS.
 on every 10-minute mark of the day and runs one second past it: consecutive files overlap by exactly 48 000 samples.
 
 The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) does the work
-(`apps/inserts/src/sprockets.rs`, `GET` / `POST /api/sprockets`); rest the pointer on any control for its API call.
+(`rust/`, `GET` / `POST /api/sprockets`); rest the pointer on any control for its API call.
 The rack polls and draws only while it is on screen. One file per module: `web/FILM.ts` the film machine,
 `web/TRANSPORT.ts` the transport (and RECORD TO), `web/M411.ts` a track; `web/kit.ts` the helpers they share,
 `web/index.ts` the rack, `web/sprockets.ts` polls the TAP, `web/sprockets.css`.
+
+## Layout
+
+The face and the engine go together, one repo:
+
+| | |
+|---|---|
+| `web/` | the XTM face, mounted in [XTM.WBSps.ca](https://github.com/WardBeckSystems/XTM.WBSps.ca) as `Sprockets.WBSps.ca/` |
+| `rust/` | the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) plugin (crate `wbs-sprockets`, `/api/sprockets`), mounted in the Tap as `modules/Sprockets.WBSps.ca/` and built in its workspace (it plugs into the Tap's `plugin/` contract) |
 
 Copyright (c) 2026 Ward-Beck Systems (Ward-Beck.com - Ward-Beck.ca). All rights reserved.
