@@ -35,6 +35,19 @@ const esc = (v: unknown): string => String(v ?? '').replace(/[&<>"]/g, (c) => ({
 
 /** The front view: perforations this many px apart; this many perfs between the heads fit before the strip breaks. */
 export const PERF_PX = 9;
+/**
+ * The motion is shown slowed to at most this many perforations a second (user, 2026-12-07: "pull the animation detail
+ * back … the things don't seem to all move and turn"): at the real speed (70 mm at 25 fps is 125 a second) a tooth or a
+ * perforation moves about a whole pitch each screen frame, so it looks stood still or running back. Every part runs at
+ * the same shown speed, so the film, the wheels it turns and the tracks on it move together and the tracks can be read.
+ */
+export const SHOWN_PERFS_S = 10;
+/** the shown speed against the real one (≤ 1) */
+export const shownScale = (f: Film) => Math.min(1, SHOWN_PERFS_S / Math.max(1, f.film_fps * f.perfs_per_frame));
+/** The perforations' pitch along the transport's film path (its dashes, 3 + 6). */
+const PATH_PITCH = 9;
+/** A wheel's turn in perforations: its circumference where the film touches it over the pitch. */
+const turn = (r: number) => ((2 * Math.PI * r) / PATH_PITCH).toFixed(2);
 export const RECORD_X = 150;
 const VIEW_PERFS = 64;
 /** The full-coat's height in the front view: the tracks over LANES_H, the timecode pilot under them. */
@@ -60,7 +73,7 @@ const PILOT = pilotPath();
 /** A sprocket: a toothed wheel (`teeth` of them) that turns (the group with data-film-spin). */
 function sprocket(x: number, y: number, r: number, teeth: number, spin: string, brass = true): string {
   const t = Array.from({ length: teeth }, (_, i) => `<rect x="-2" y="${-r - 5}" width="4" height="6" transform="rotate(${(360 / teeth) * i})"/>`).join('');
-  return `<g transform="translate(${x} ${y})"><g data-film-spin="${spin}"><g class="film-teeth">${t}</g>
+  return `<g transform="translate(${x} ${y})"><g data-film-spin="${spin}" style="--turn:${turn(r + FILM_HALF)}"><g class="film-teeth">${t}</g>
     <circle r="${r}" fill="url(#film-${brass ? 'brass' : 'steel'})"/><circle r="${r * 0.55}" fill="#1e293b"/>
     <rect x="-1.5" y="${-r * 0.95}" width="3" height="${r * 0.4}" fill="#1e293b"/></g><circle r="${r * 0.18}" fill="#e2e8f0"/></g>`;
 }
@@ -68,12 +81,13 @@ function sprocket(x: number, y: number, r: number, teeth: number, spin: string, 
 const PACK_R = 44;
 function reel(x: number, y: number, label: string, spin: string): string {
   return `<g transform="translate(${x} ${y})"><circle r="56" fill="#0f172a" stroke="#475569" stroke-width="2"/>
-    <g data-film-spin="${spin}"><circle r="${PACK_R}" fill="url(#film-oxide)"/><circle r="17" fill="#0b1120" stroke="#64748b"/>
+    <g data-film-spin="${spin}" style="--turn:${turn(PACK_R)}"><circle r="${PACK_R}" fill="url(#film-oxide)"/><circle r="17" fill="#0b1120" stroke="#64748b"/>
     ${[0, 120, 240].map((a) => `<rect x="-3" y="-40" width="6" height="18" rx="2" fill="#0b1120" transform="rotate(${a})"/>`).join('')}</g>
     <text y="76" class="film-lbl">${label}</text></g>`;
 }
+/** A roller the film turns the other way (it runs under it): a mark on its face so the turn shows. */
 const roller = (x: number, y: number, label?: string) =>
-  `<g transform="translate(${x} ${y})"><circle r="12" fill="url(#film-steel)" stroke="#334155"/><circle r="3" fill="#1e293b"/>${label ? `<text y="30" class="film-lbl">${label}</text>` : ''}</g>`;
+  `<g transform="translate(${x} ${y})"><g data-film-spin="roller" data-film-ccw style="--turn:${turn(12 + FILM_HALF)}"><circle r="12" fill="url(#film-steel)" stroke="#334155"/><rect x="-1" y="-11" width="2" height="6" fill="#334155"/></g><circle r="3" fill="#1e293b"/>${label ? `<text y="30" class="film-lbl">${label}</text>` : ''}</g>`;
 const arm = (x0: number, y0: number, x1: number, y1: number, label: string) =>
   `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/><circle cx="${x0}" cy="${y0}" r="8" fill="url(#film-steel)"/>${roller(x1, y1)}<text x="${x1}" y="${y1 + 30}" class="film-lbl">${label}</text>`;
 
@@ -157,7 +171,7 @@ function transportSvg(f: Film): string {
     ${sprocket(270, 162, 30, 16, 'sprocket')}<text x="270" y="222" class="film-lbl film-brass">HOLD-BACK</text>
     ${sprocket(650, 162, 30, 16, 'sprocket')}<text x="650" y="222" class="film-lbl film-brass">DRIVE</text>
     ${roller(354, 236, 'DAMPING')}${roller(566, 236, 'DAMPING')}
-    <g transform="translate(460 205)"><g data-film-spin="drum"><circle r="58" fill="url(#film-steel)" stroke="#334155" stroke-width="2"/><circle r="40" fill="none" stroke="#475569" stroke-dasharray="4 4"/><circle r="11" fill="#1e293b"/></g><text y="84" class="film-lbl">DRUM</text></g>
+    <g transform="translate(460 205)"><g data-film-spin="drum" style="--turn:${turn(58 + FILM_HALF)}"><circle r="58" fill="url(#film-steel)" stroke="#334155" stroke-width="2"/><circle r="40" fill="none" stroke="#475569" stroke-dasharray="4 4"/><circle r="11" fill="#1e293b"/></g><text y="84" class="film-lbl">DRUM</text></g>
     <g transform="translate(372 62)"><rect width="176" height="58" rx="5" fill="#111827" stroke="#334155"/>
       ${['ERASE', 'RECORD', 'PLAY'].map((h, i) => `<g transform="translate(${14 + i * 54} 10)"><text x="21" y="8" class="film-head-lbl film-head-${h.toLowerCase()}">${h}</text><rect y="14" width="42" height="28" rx="3" fill="url(#film-head)" stroke="#0b1120"/><rect x="20" y="16" width="2" height="24" class="film-gap" data-film-gap="${h.toLowerCase()}"/></g>`).join('')}
     </g>
@@ -235,8 +249,8 @@ export function laneOf(tracks: number, i: number): { y: number; h: number } {
  *  renders once it should stop animating or commit it to memory as a loop … ultra memory conservative"). */
 export function paintFilm(el: HTMLElement, f: Film | undefined, perfs: number, online: boolean): void {
   if (!f) return;
-  // seconds a perforation takes to pass: sprockets.css turns every wheel and runs every row from it
-  putVar(el, '--film-perf', `${(1 / Math.max(1, f.film_fps * f.perfs_per_frame)).toFixed(5)}s`);
+  // seconds a perforation takes to pass, as shown (SHOWN_PERFS_S): sprockets.css turns every wheel and runs every row from it
+  putVar(el, '--film-perf', `${(1 / (Math.max(1, f.film_fps * f.perfs_per_frame) * shownScale(f))).toFixed(5)}s`);
   const lit = (db: number | undefined) => online && (db ?? -120) > -60;
   const a = (db: number | undefined) => (online ? Math.max(0, Math.min(1, ((db ?? -120) + 60) / 60)) : 0);
   el.querySelectorAll<SVGElement>('[data-film-lane]').forEach((r) => { const i = +r.getAttribute('data-film-lane')!; putVar(r, '--a', a(Math.max(f.in[i] ?? -120, f.out[i] ?? -120)).toFixed(2)); });
@@ -271,7 +285,9 @@ export class FilmTrace {
     const f = sprockets.s.film;
     paintFilm(el, f, perfs, on);
     if (!f) return;
-    const n = f.tracks, span = (900 - RECORD_X) / PERF_PX + 2;
+    // the film as shown (SHOWN_PERFS_S): k px for each real perforation, so the tracks move at the wheels' speed
+    const k = PERF_PX * shownScale(f);
+    const n = f.tracks, span = (900 - RECORD_X) / k + 2;
     // perforations a second; the trace drawn half a second past the head, for the answers' gaps
     const speed = Math.max(1, f.film_fps * f.perfs_per_frame), lead = speed * 0.5;
     // a film that ran back (a new TAP, a restart) starts clean
@@ -291,10 +307,10 @@ export class FilmTrace {
     const sp = el.querySelector('[data-film-splices]');
     const by = laneOf(n, 0).y + 7;
     // (written only when there is something new: no splice and no burn on the film, nothing is written)
-    const spHtml = this.splices.map(([p, start]) => spliceSvg(RECORD_X + (perfs - p) * PERF_PX, start)).join('')
+    const spHtml = this.splices.map(([p, start]) => spliceSvg(RECORD_X + (perfs - p) * k, start)).join('')
       // four frames each, a burn in every frame's corner (the frame's last perforation), as far as the film has run
       + this.burns.flatMap((p) => [0, 1, 2, 3].map((k) => p + (k + 1) * f.perfs_per_frame - 1).filter((q) => q <= perfs)
-        .map((q) => burnSvg(RECORD_X + (perfs - q) * PERF_PX, by))).join('');
+        .map((q) => burnSvg(RECORD_X + (perfs - q) * k, by))).join('');
     if (sp && spHtml !== this.spHtml) { this.spHtml = spHtml; sp.innerHTML = spHtml; }
     el.querySelectorAll<SVGPathElement>('[data-film-trace]').forEach((p) => {
       const i = +p.dataset.filmTrace!, run = this.flux[i]!;
@@ -308,15 +324,15 @@ export class FilmTrace {
       // the newest level laid on ahead of the head (clipped there) until the next answer draws it
       const ahead = run.length ? [[perfs + lead, run[run.length - 1]![1]] as [number, number]] : [];
       const all = run.concat(ahead);
-      for (let k = all.length - 1; k >= 0; k--) {
-        const [pp, v] = all[k]!, x = (RECORD_X + (perfs - pp) * PERF_PX).toFixed(1);
+      for (let j = all.length - 1; j >= 0; j--) {
+        const [pp, v] = all[j]!, x = (RECORD_X + (perfs - pp) * k).toFixed(1);
         up += `${up ? 'L' : 'M'}${x} ${(mid - v * amp).toFixed(1)}`;
         down = `L${x} ${(mid + v * amp).toFixed(1)}` + down;
       }
       p.setAttribute('d', up ? `${up}${down}Z` : '');
     });
     // slid on at the film's speed until the next answer (the compositor's work, no frame loop)
-    const px = speed * PERF_PX;
+    const px = speed * k;
     el.querySelectorAll<SVGGElement>('[data-film-scroll]').forEach((g) => {
       this.slides.get(g)?.cancel();
       this.slides.set(g, g.animate([{ transform: 'translateX(0px)' }, { transform: `translateX(${px.toFixed(1)}px)` }], { duration: 1000, easing: 'linear', fill: 'forwards' }));
