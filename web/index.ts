@@ -38,6 +38,8 @@ export class SprocketsView {
   private heads: [Pod22Rack8, Pod22Rack8] | null = null;
   private headsFit = false;
   private trace = new FilmTrace();
+  private filmStamp = -1;
+  private filmDrawn: HTMLElement | null = null;
   /** the screw whose menu is open */
   private menu: { mod: string; k: 'in' | 'out' } | null = null;
   constructor(private el: HTMLElement) {}
@@ -368,8 +370,13 @@ export class SprocketsView {
       v.forEach((x) => x.setAttribute('preserveAspectRatio', 'none'));
       this.headsFit = v.length > 0;
     }
+    // the film: on each answer from the TAP, or once when it is drawn anew (its motion is CSS loops)
     const filmEl = this.el.querySelector<HTMLElement>('.film-face');
-    if (filmEl) this.trace.paint(filmEl, sprockets.perfsNow(), on);
+    if (filmEl && (sprockets.stamp !== this.filmStamp || filmEl !== this.filmDrawn)) {
+      this.filmStamp = sprockets.stamp;
+      this.filmDrawn = filmEl;
+      this.trace.paint(filmEl, sprockets.perfsNow(), on);
+    }
     // the tiny meters: -60 … 0 dBFS
     const h = (db: number | undefined) => `${Math.max(0, Math.min(100, (((on ? db : -120) ?? -120) + 60) / 60 * 100)).toFixed(0)}%`;
     this.el.querySelectorAll<HTMLElement>('[data-lb-band]').forEach((band) => {

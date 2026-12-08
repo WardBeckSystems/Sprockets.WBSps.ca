@@ -19,7 +19,7 @@
 
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import { sprockets, type Sprockets } from './sprockets';
-import { putAttr, putVar } from '../../src/modules/visible-loop';
+import { putVar } from '../../src/modules/visible-loop';
 
 export interface Film {
   input: string; input_label: string; format: string; stacks: number;
@@ -186,8 +186,9 @@ function frontSvg(f: Film): string {
     ${lanes}
     <clipPath id="film-coat"><rect x="20" y="${top - 16}" width="880" height="${h + 32}"/></clipPath>
     <g clip-path="url(#film-coat)"><g class="film-pilot" data-film-tc><path d="${PILOT}"/></g><text x="26" y="${TC_Y + TC_H - 1}" class="film-tc-lbl">TC</text>
-      <g data-film-splices></g></g>
-    <g class="film-traces">${Array.from({ length: n }, (_, i) => `<path data-film-trace="${i}" d=""/>`).join('')}</g>
+      <g data-film-splices data-film-scroll></g></g>
+    <clipPath id="film-written"><rect x="${RECORD_X}" y="0" width="${900 - RECORD_X}" height="190"/></clipPath>
+    <g clip-path="url(#film-written)"><g class="film-traces" data-film-scroll>${Array.from({ length: n }, (_, i) => `<path data-film-trace="${i}" d=""/>`).join('')}</g></g>
     <line x1="${RECORD_X}" y1="${top + h + 22}" x2="${play}" y2="${top + h + 22}" stroke="#fde68a" stroke-width="1.5"/>
     ${Array.from({ length: Math.min(f.offset_perfs, VIEW_PERFS) + 1 }, (_, i) => `<line x1="${RECORD_X + i * PERF_PX}" y1="${top + h + 18}" x2="${RECORD_X + i * PERF_PX}" y2="${top + h + (i % f.perfs_per_frame ? 22 : 26)}" stroke="#fde68a" stroke-width="1"/>`).join('')}
     ${broken ? `<text x="${play - 6}" y="${top + h + 16}" class="film-lbl" text-anchor="end">// ${f.offset_perfs} PERFS</text>` : ''}
@@ -229,19 +230,13 @@ export function laneOf(tracks: number, i: number): { y: number; h: number } {
   return { y: TOP + i * h, h };
 }
 
-/** Each frame: reels, sprockets and drum turn, perforations and the pilot run, lanes and head gaps light. */
+/** On each answer from the TAP (not each frame): lanes and head gaps light, the footage counts. The motion (reels,
+ *  sprockets, drum, perforations, the pilot) is CSS loops at the film's speed, set here once (user, 2026-12-07: "once it
+ *  renders once it should stop animating or commit it to memory as a loop … ultra memory conservative"). */
 export function paintFilm(el: HTMLElement, f: Film | undefined, perfs: number, online: boolean): void {
   if (!f) return;
-  const turn = (spin: string, deg: number) => el.querySelectorAll(`[data-film-spin="${spin}"]`).forEach((g) => putAttr(g, 'transform', `rotate(${deg.toFixed(1)})`));
-  // 16 teeth to a sprocket turn; the drum and reels slower
-  turn('sprocket', (perfs * 360) / 16);
-  turn('drum', (perfs * 360) / 40);
-  turn('reel', (perfs * 360) / 160);
-  el.querySelectorAll<SVGElement>('[data-film-perfs]').forEach((p) => putAttr(p, 'stroke-dashoffset', (-perfs * 9 % 9).toFixed(2)));
-  // left to right (user's drawing: blank film → RECORD → PLAY)
-  // the timecode pilot runs with the film, always
-  el.querySelectorAll<SVGElement>('[data-film-tc]').forEach((p) => putAttr(p, 'transform', `translate(${(((perfs * PERF_PX) % TC_PERIOD) - TC_PERIOD).toFixed(2)} 0)`));
-  el.querySelectorAll<SVGElement>('[data-film-perfrow]').forEach((p) => putAttr(p, 'transform', `translate(${(((perfs * PERF_PX) % (PERF_PX * 2)) - PERF_PX * 2).toFixed(2)} 0)`));
+  // seconds a perforation takes to pass: sprockets.css turns every wheel and runs every row from it
+  putVar(el, '--film-perf', `${(1 / Math.max(1, f.film_fps * f.perfs_per_frame)).toFixed(5)}s`);
   const lit = (db: number | undefined) => online && (db ?? -120) > -60;
   const a = (db: number | undefined) => (online ? Math.max(0, Math.min(1, ((db ?? -120) + 60) / 60)) : 0);
   el.querySelectorAll<SVGElement>('[data-film-lane]').forEach((r) => { const i = +r.getAttribute('data-film-lane')!; putVar(r, '--a', a(Math.max(f.in[i] ?? -120, f.out[i] ?? -120)).toFixed(2)); });
@@ -270,13 +265,15 @@ export class FilmTrace {
   private burns: number[] = [];
   spHtml: string | null = null;
   private lastLeft: number | null = null;
-  /** Each frame: the film's motion, the levels laid on it at the RECORD head, carried right to the PLAY head (user's
+  /** On each answer: the levels laid on the film at the RECORD head, carried right to the PLAY head (user's
    *  "Sprocketed Magnetic Film" drawing: blank film left of the RECORD head, the flux right of it). */
   paint(el: HTMLElement, perfs: number, on: boolean): void {
     const f = sprockets.s.film;
     paintFilm(el, f, perfs, on);
     if (!f) return;
     const n = f.tracks, span = (900 - RECORD_X) / PERF_PX + 2;
+    // perforations a second; the trace drawn half a second past the head, for the answers' gaps
+    const speed = Math.max(1, f.film_fps * f.perfs_per_frame), lead = speed * 0.5;
     // a film that ran back (a new TAP, a restart) starts clean
     const last = this.flux[0]?.[this.flux[0].length - 1]?.[0];
     if (this.flux.length !== n || (last != null && perfs < last)) { this.flux = Array.from({ length: n }, () => []); this.splices = []; }
@@ -308,12 +305,23 @@ export class FilmTrace {
       const { y, h } = laneOf(n, i), mid = y + h / 2, amp = (h / 2) * 0.85;
       // the flux: an envelope round the lane's centre line, at the RECORD head now, further right the older
       let up = '', down = '';
-      for (let k = run.length - 1; k >= 0; k--) {
-        const [pp, v] = run[k]!, x = (RECORD_X + (perfs - pp) * PERF_PX).toFixed(1);
+      // the newest level laid on ahead of the head (clipped there) until the next answer draws it
+      const ahead = run.length ? [[perfs + lead, run[run.length - 1]![1]] as [number, number]] : [];
+      const all = run.concat(ahead);
+      for (let k = all.length - 1; k >= 0; k--) {
+        const [pp, v] = all[k]!, x = (RECORD_X + (perfs - pp) * PERF_PX).toFixed(1);
         up += `${up ? 'L' : 'M'}${x} ${(mid - v * amp).toFixed(1)}`;
         down = `L${x} ${(mid + v * amp).toFixed(1)}` + down;
       }
       p.setAttribute('d', up ? `${up}${down}Z` : '');
     });
+    // slid on at the film's speed until the next answer (the compositor's work, no frame loop)
+    const px = speed * PERF_PX;
+    el.querySelectorAll<SVGGElement>('[data-film-scroll]').forEach((g) => {
+      this.slides.get(g)?.cancel();
+      this.slides.set(g, g.animate([{ transform: 'translateX(0px)' }, { transform: `translateX(${px.toFixed(1)}px)` }], { duration: 1000, easing: 'linear', fill: 'forwards' }));
+    });
   }
+  /** the slide running on each scrolled group */
+  private slides = new WeakMap<SVGGElement, Animation>();
 }

@@ -98,9 +98,12 @@ class SprocketsClient {
     return (this.s.sod + Math.max(0, Math.min(1, (performance.now() - this.at) / 1000)) * RATE) % (86400 * RATE);
   }
 
+  /** counts the TAP's answers (the film is painted again only when this moved) */
+  stamp = 0;
   private take(v: Partial<Sprockets>): void {
     this.s = { ...blank(), ...v };
     this.at = performance.now();
+    this.stamp++;
   }
 
   private async poll(): Promise<void> {

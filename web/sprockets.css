@@ -155,3 +155,15 @@
 /* the tape at each M411's foot (the XTM's masking-tape.css): under REC, the width of the face */
 .lb-tape-at { position: absolute; transform: translate(-50%, -50%); }
 .lb-tape { width: 100%; height: calc(var(--u) * 8); font-size: calc(var(--u) * 3); line-height: 1; }
+/* the film's motion as loops the browser runs by itself, at the speed FILM.ts sets once (--film-perf: one perforation) */
+.lb-mod .film-face [data-film-spin] { transform-origin: 0 0; animation: film-spin linear infinite; }
+.lb-mod .film-face [data-film-spin="sprocket"] { animation-duration: calc(var(--film-perf, 0.01s) * 16); }
+.lb-mod .film-face [data-film-spin="drum"] { animation-duration: calc(var(--film-perf, 0.01s) * 40); }
+.lb-mod .film-face [data-film-spin="reel"] { animation-duration: calc(var(--film-perf, 0.01s) * 160); }
+.lb-mod .film-face .film-perfs { animation: film-dash var(--film-perf, 0.01s) linear infinite; }
+.lb-mod .film-face [data-film-perfrow] { animation: film-perfrow calc(var(--film-perf, 0.01s) * 2) linear infinite; }
+.lb-mod .film-face [data-film-tc] { animation: film-pilot calc(var(--film-perf, 0.01s) * 4) linear infinite; }
+@keyframes film-spin { to { transform: rotate(360deg); } }
+@keyframes film-dash { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -9; } }
+@keyframes film-perfrow { from { transform: translateX(-18px); } to { transform: translateX(0); } }
+@keyframes film-pilot { from { transform: translateX(-36px); } to { transform: translateX(0); } }
