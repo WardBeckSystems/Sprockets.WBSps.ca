@@ -159,3 +159,6 @@
 @keyframes film-dash { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -9; } }
 @keyframes film-perfrow { from { transform: translateX(-18px); } to { transform: translateX(0); } }
 @keyframes film-pilot { from { transform: translateX(-36px); } to { transform: translateX(0); } }
+/* no little meters by the screws (user, 2026-12-09: "no need for little VU meters near module screws"): the channel
+   picks stay on the IN screw's menu */
+.lb-mod .lb-band { display: none !important; }

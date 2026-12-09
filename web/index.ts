@@ -126,7 +126,7 @@ export class SprocketsView {
     const tracks = s.tracks.map((t) => {
       const { face, inTitle } = m411Face(t, on, openFile);
       const nIn = t.inputs?.length ?? 0;
-      return this.slot(`TRK${t.n}`, 'M411', `Transcription · TRK ${t.n}`, face,
+      return this.slot(`TRK${t.n}`, 'M411', `Recorder · TRK ${t.n}`, face,
         {
           in: inTitle,
           inBand: this.band('lb-band-in', `in${t.n}`, nIn, (c) => !t.ch || t.ch === c + 1, (c) => `CH ${c + 1}${t.ch === c + 1 ? ' (recorded)' : !t.ch ? ' (in the sum)' : ''}: click to record it`),
