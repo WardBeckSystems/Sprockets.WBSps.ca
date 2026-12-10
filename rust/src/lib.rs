@@ -313,6 +313,7 @@ fn local_off(unix_s: i64) -> i64 {
         let t = unix_s as libc::time_t;
         let mut tm: libc::tm = std::mem::zeroed();
         if !libc::localtime_r(&t, &mut tm).is_null() {
+            #[allow(clippy::unnecessary_cast)] // c_long is i32 on some targets
             return tm.tm_gmtoff as i64;
         }
     }
@@ -575,6 +576,7 @@ fn free_bytes(folder: &str) -> Option<u64> {
         unsafe {
             let mut s: libc::statvfs = std::mem::zeroed();
             if libc::statvfs(c.as_ptr(), &mut s) == 0 {
+                #[allow(clippy::unnecessary_cast)] // statvfs field widths differ by target
                 return Some(s.f_bavail as u64 * s.f_frsize as u64);
             }
         }
@@ -1003,7 +1005,7 @@ fn worker(tx: Sender<Cmd>) {
             let roll = g.mode == Mode::Roll && !armed.is_empty();
             if !roll {
                 if let Some(mut r) = cur.take() { close_file(&mut g, &tx, &mut r); }
-            } else if cur.as_ref().is_none_or(|r| sod % CHUNK == 0 || r.tracks != armed) {
+            } else if cur.as_ref().is_none_or(|r| sod.is_multiple_of(CHUNK) || r.tracks != armed) {
                 // cut: the old file runs on one second, the new one starts here
                 if let Some(mut r) = tail.take() { close_file(&mut g, &tx, &mut r); }
                 if let Some(mut r) = cur.take() {
