@@ -1,0 +1,9 @@
+{
+  "views": [
+    {"view": "sprockets", "minModules": 2, "models": ["SPROCKETS", "M411"]}
+  ],
+  "rust": {"crates": ["wbs-sprockets"]},
+  "api": [
+    {"path": "/api/sprockets", "keys": ["tracks", "state", "fps", "tc", "folder"]}
+  ]
+}
