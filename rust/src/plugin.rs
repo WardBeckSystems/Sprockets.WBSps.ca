@@ -30,6 +30,7 @@ impl Plugin for SprocketsPlugin {
 pub fn plug() {
     wbs_plugin::register(&SprocketsPlugin);
     wbs_plugin::path::provide(hop);
+    wbs_plugin::params::declare(params());
     // the M411 tracks receive again once the MXL engine is up
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(3));
@@ -78,4 +79,49 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     } else {
         h.step("SPROCKETS record head: the M411 tracks, one channel each")
     })
+}
+
+/// The SPROCKETS' parameters, for the registry (wbs_plugin::params: IS-07, IS-12, the API card, LOGIC): CAPTURE, the
+/// frame rate, IN and OUT, and the first eight M411 tracks (sprockets/<n>/…; a machine grown past eight keeps the rest
+/// on /api/sprockets).
+pub fn params() -> Vec<wbs_plugin::params::Param> {
+    use wbs_plugin::params::Param;
+    const M: &str = "sprockets";
+    const A: &str = "/api/sprockets";
+    let mut v = vec![
+        Param::boolean(M, "sprockets/capture", "SPROCKETS · CAPTURE").read(A, "/capture").write(A, r#"{"capture": $v}"#),
+        Param::options(M, "sprockets/fps", "SPROCKETS · FPS", &crate::FPS).read(A, "/fps").write(A, r#"{"fps": $v}"#),
+        Param::text(M, "sprockets/in", "SPROCKETS · IN").read(A, "/in").write(A, r#"{"in": $v}"#),
+        Param::text(M, "sprockets/out", "SPROCKETS · OUT").read(A, "/out").write(A, r#"{"out": $v}"#),
+    ];
+    for n in 1..=crate::TRACKS {
+        let (p, l, r) = (format!("sprockets/{n}"), format!("M411 TRACK {n}"), format!("/tracks/{}", n - 1));
+        let b = |k: &str| format!(r#"{{"track": {{"n": {n}, "{k}": $v}}}}"#);
+        v.push(Param::number(M, format!("{p}/gain"), format!("{l} · GAIN"), -20.0, 20.0, "dB", 0.5).read(A, format!("{r}/gain_db")).write(A, b("gain_db")));
+        v.push(Param::boolean(M, format!("{p}/arm"), format!("{l} · ARM")).read(A, format!("{r}/arm")).write(A, b("arm")));
+        v.push(Param::boolean(M, format!("{p}/scratch"), format!("{l} · SCRATCH")).read(A, format!("{r}/scratch")).write(A, b("scratch")));
+        v.push(Param::text(M, format!("{p}/input"), format!("{l} · INPUT")).read(A, format!("{r}/flow")).write(A, b("flow")));
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_parameter_reads_a_value_and_its_body_parses() {
+        let st = crate::status();
+        let tracks = st["tracks"].as_array().map(|a| a.len()).unwrap_or(0);
+        for p in super::params() {
+            let (_, ptr) = p.get.as_ref().unwrap();
+            // a machine with fewer tracks than eight reads nothing for the rest
+            let beyond = ptr.strip_prefix("/tracks/").and_then(|r| r.split('/').next()).and_then(|i| i.parse::<usize>().ok()).is_some_and(|i| i >= tracks);
+            assert!(beyond || st.pointer(ptr).is_some(), "{} reads nothing at {ptr}", p.path);
+            let probe = match &p.kind {
+                wbs_plugin::params::Kind::Enum(o) => serde_json::json!(o[0]),
+                wbs_plugin::params::Kind::Text => serde_json::json!(""),
+                _ => serde_json::json!(0),
+            };
+            p.body(&probe).unwrap_or_else(|e| panic!("{e}"));
+        }
+    }
 }
