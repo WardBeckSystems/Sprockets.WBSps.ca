@@ -220,9 +220,14 @@ fn set_folder(g: &mut Sprockets, s: &str) {
 
 fn state() -> &'static Mutex<Sprockets> {
     static S: OnceLock<Mutex<Sprockets>> = OnceLock::new();
-    S.get_or_init(|| {
+    S.get_or_init(|| Mutex::new(Sprockets::fresh()))
+}
+
+impl Sprockets {
+    /// As it starts: TRACKS blank tracks, nothing captured, the default folder.
+    fn fresh() -> Sprockets {
         let t = Track { flow: String::new(), label: String::new(), ch: 0, gain_db: 0.0, lo_db: 0.0, hi_db: 0.0, gap_db: 0.0, scratch: false, arm: false, peak: 0.0, rms: 0.0, inputs: Vec::new() };
-        Mutex::new(Sprockets {
+        Sprockets {
             tracks: vec![t; TRACKS],
             mode: Mode::Off,
             tc_in: None,
@@ -238,8 +243,8 @@ fn state() -> &'static Mutex<Sprockets> {
             errors: Vec::new(),
             dirty: true,
             film: Film { input: String::new(), input_label: String::new(), offset_perfs: 24, in_peak: Vec::new(), out_peak: Vec::new(), perfs_run: 0.0, tracks: FILM_CH },
-        })
-    })
+        }
+    }
 }
 
 // ── timecode ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -622,6 +627,53 @@ impl Sprockets {
 
 pub fn status() -> Value {
     lock(state()).json()
+}
+
+/// The devices SPROCKETS made (GET /api/plugins): an M411 per track, the recorder (the transport and the record head's
+/// flow) and the film (the play head's flow). Cheap: the state under its lock (no disk or drive scan).
+pub fn devices() -> Vec<wbs_plugin::Device> {
+    devices_of(&lock(state()))
+}
+
+fn devices_of(g: &Sprockets) -> Vec<wbs_plugin::Device> {
+    use wbs_plugin::Device;
+    let mut v: Vec<Device> = g
+        .tracks
+        .iter()
+        .enumerate()
+        .map(|(i, t)| Device {
+            id: format!("m411-{}", i + 1),
+            label: format!("M411 TRACK {}", i + 1),
+            kind: "track".into(),
+            on: t.arm,
+            reads: (!t.flow.is_empty()).then(|| t.flow.clone()).into_iter().collect(),
+            endpoints: vec![format!("/api/sprockets#track{}", i + 1)],
+            extra: json!({"ch": t.ch, "gain_db": t.gain_db, "scratch": t.scratch}),
+            ..Default::default()
+        })
+        .collect();
+    v.push(Device {
+        id: "recorder".into(),
+        label: "SPROCKETS".into(),
+        kind: "recorder".into(),
+        on: g.mode != Mode::Off,
+        writes: vec![FLOW.into()],
+        endpoints: vec!["/api/sprockets".into()],
+        extra: json!({"state": match g.mode { Mode::Off => "off", Mode::Wait => "wait", Mode::Roll => "roll" }, "armed": g.armed().len(),
+            "fps": g.fps, "folder": g.folder, "lock": g.synced}),
+        ..Default::default()
+    });
+    v.push(Device {
+        id: "film".into(),
+        label: "SPROCKETS FILM".into(),
+        kind: "film".into(),
+        on: !g.film.input.is_empty(),
+        writes: vec![FILM_FLOW.into()],
+        reads: (!g.film.input.is_empty()).then(|| g.film.input.clone()).into_iter().collect(),
+        endpoints: vec!["/api/sprockets#film".into()],
+        extra: json!({"format": g.film.format(), "tracks": g.film.tracks, "offset_perfs": g.film.offset_perfs}),
+    });
+    v
 }
 
 fn num(v: &Value, lo: f64, hi: f64, what: &str) -> Result<f64, String> {
@@ -1099,6 +1151,17 @@ fn restore() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn devices_eight_m411s_the_recorder_and_the_film() {
+        let d = devices_of(&Sprockets::fresh());
+        let ids: Vec<String> = d.iter().map(|x| x.id.clone()).collect();
+        let mut want: Vec<String> = (1..=TRACKS).map(|n| format!("m411-{n}")).collect();
+        want.extend(["recorder".to_string(), "film".into()]);
+        assert_eq!(ids, want);
+        assert_eq!(d[TRACKS].writes, [FLOW]);
+        assert_eq!(d[TRACKS + 1].writes, [FILM_FLOW]);
+    }
 
     #[test]
     fn folder_choices_keep_now_default_recent_drives_once() {
